@@ -3713,14 +3713,14 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     if (running && !FREEZE && benchT === null) { adapt(now); requestAnimationFrame(frame); }
   }
 
-  // ---------- Klikbare steder ----------
+  // ---------- Navneskilte (kun ved hover – grafikken linker ikke videre) ----------
   const spots = () => [
-    { name: 'Defend Munkemaen', sub: 'Forsvar huset', href: '/defend-munkemaen/', x: G.house.x - 8 * s, y: G.house.y - 30 * s, r: 52 * s, d: .45 },
-    { name: 'Coach Bangs trænerkartotek', sub: 'Næsby IF Badminton', href: '/badminton-kartotek/', x: G.court.x, y: G.court.y - 10 * s, r: 58 * s, d: .45 },
+    { name: 'Defend Munkemaen', sub: 'Forsvar huset', href: null, x: G.house.x - 8 * s, y: G.house.y - 30 * s, r: 52 * s, d: .45 },
+    { name: 'Coach Bangs trænerkartotek', sub: 'Næsby IF Badminton', href: null, x: G.court.x, y: G.court.y - 10 * s, r: 58 * s, d: .45 },
     ...(G.balloon ? [{ name: 'Coach Bang · badmintontræner i Næsby IF', sub: 'tryk på ballonen 🏸', href: null, x: G.balloon[0], y: G.balloon[1] - 20 * s, r: 40 * s, d: .3 }] : []),
     ...(G.forestTrail ? [{ name: 'Kurs · Apple Watch-app til skoven', sub: '', href: null, x: G.forestTrail.p[0][0] + 14 * s, y: G.forestTrail.p[0][1] - 24 * s, r: 30 * s, d: .45 }] : []),
     ...(G.sub ? [{ name: 'Ekspeditionen · The Crew-logbog', sub: 'iPhone-app', href: null, x: G.sub.x, y: G.sub.y, r: 50 * s, d: .8 }] : []),
-    { name: 'Gry og Hundebanden', sub: 'Red dyrenes unger', href: '/hundebanden/', x: VW * lerp(.045, .335, .5 - .5 * Math.cos((lastT - 3.7) * .085)), y: yS - 14 * s, r: 64 * s, d: .45 },
+    { name: 'Gry og Hundebanden', sub: 'Red dyrenes unger', href: null, x: VW * lerp(.045, .335, .5 - .5 * Math.cos((lastT - 3.7) * .085)), y: yS - 14 * s, r: 64 * s, d: .45 },
   ];
   function label(h, t) {
     const o = [-px * h.d * 22 * s, -py * h.d * 8 * s];
@@ -3777,8 +3777,6 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     if (dragMoved) return;
     const r0 = cv.getBoundingClientRect();
     if (eggAt(e.clientX - r0.left, e.clientY - r0.top, lastT)) return;
-    const h = hit(e);
-    if (h && h.href) { if (e.pointerType !== 'mouse' && hover !== h) { hover = h; return; } location.href = h.href; return; }
     const [x, y] = sceneXY(e), t = lastT;
     if (y < yM) {
       const C = G.court;
