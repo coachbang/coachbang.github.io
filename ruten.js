@@ -11,7 +11,14 @@
   'use strict';
   const cv = document.getElementById('ruten');
   if (!cv || !cv.getContext) return;
-  const ctx = cv.getContext('2d');
+  const ctx0 = cv.getContext('2d');
+  let ctx = ctx0;
+  // Undervandslivet tegnes på eget lærred (lyses i shaderen) og selvlysende ting på et emissivt lærred
+  const uwCv = document.createElement('canvas'), emCv = document.createElement('canvas');
+  const uwC = uwCv.getContext('2d'), emC = emCv.getContext('2d');
+  let UWY = 0, uwK = 1;
+  function em() { emC.globalCompositeOperation = 'lighter'; emC.globalAlpha = 1; ctx = emC; }
+  function uw() { ctx = uwC; }
   const Q = new URLSearchParams(location.search);
   const FIX = Q.has('t') ? (parseFloat(Q.get('t')) || 0) : null;
   const FREEZE = Q.has('freeze');
@@ -1395,7 +1402,7 @@
     // Rute under vandet (havkortets prikkede sti) og X
     let off = G.route[0].L[G.route[0].L.length - 1];
     const total = G.route.reduce((a, r) => a + r.L[r.L.length - 1], 0), head = fract(t / 38) * total;
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     dots(G.route[1], off, head, t);
     const [xx, xy] = G.xmark;
     ctx.globalAlpha = .85; ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 1.8 * s; ctx.lineCap = 'round';
@@ -1408,6 +1415,7 @@
       const a = Math.pow(Math.sin(Math.PI * ph), 8);
       if (a > .02) { ctx.globalAlpha = a; ctx.strokeStyle = '#fff3c0'; ctx.lineWidth = .7 * s; const r = 5 * s * a; ctx.beginPath(); ctx.moveTo(gx - r, gy); ctx.lineTo(gx + r, gy); ctx.moveTo(gx, gy - r); ctx.lineTo(gx, gy + r); ctx.stroke(); glow(ctx, gx, gy, 6 * s, '255,240,180', a); }
     }
+    uw();
     submarine(t);
     angler(t, VW * .935, H * .9);
     kelp(t);
@@ -1417,12 +1425,13 @@
   function jelly(t, x, y, k) {
     x += Math.sin(t * .13 + k) * 30 * s; y += Math.sin(t * .21 + k * 2) * 16 * s - fract(t * .02 + k * .5) * 0;
     const p = Math.sin(t * 1.6 + k), r = 9 * s * (1 + .08 * p), col = k ? '255,140,220' : '170,150,255';
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     glow(ctx, x, y, r * 4, col, .3);
     ctx.globalAlpha = .55; ctx.fillStyle = `rgba(${col},.55)`;
     ctx.beginPath(); ctx.ellipse(x, y, r * (1 - .1 * p), r * .75 * (1 + .1 * p), 0, Math.PI, TAU); ctx.quadraticCurveTo(x, y + r * .25, x - r * (1 - .1 * p), y); ctx.fill();
     ctx.strokeStyle = `rgba(${col},.45)`; ctx.lineWidth = .7 * s;
     for (let j = 0; j < 6; j++) { const sx = x - r * .7 + j * r * .28; ctx.beginPath(); ctx.moveTo(sx, y); for (let q = 1; q <= 6; q++) ctx.lineTo(sx + Math.sin(t * 2 + j + q * .8) * 2 * s, y + q * 4 * s); ctx.stroke(); }
+    uw();
   }
 
   function fishSchool(t) {
@@ -1440,8 +1449,8 @@
       const wag = Math.sin(t * 12 + i) * .3 * L2;
       ctx.beginPath(); ctx.ellipse(0, 0, L2, L2 * .34, 0, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.moveTo(-L2 * .8, 0); ctx.lineTo(-L2 * 1.45, -L2 * .38 + wag); ctx.lineTo(-L2 * 1.45, L2 * .38 + wag); ctx.fill();
-      if (hash(i, Math.floor(t * 2)) > .8) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, 0, -L2 * .1, L2 * 1.6, '220,250,255', .5); ctx.globalCompositeOperation = 'source-over'; }
       ctx.restore();
+      if (hash(i, Math.floor(t * 2)) > .8) { em(); glow(ctx, x, y - L2 * .1, L2 * 1.6, '220,250,255', .5); uw(); }
     }
   }
 
@@ -1449,7 +1458,7 @@
     const w = .044, x = VW * (.55 + .2 * Math.sin(t * w)), dirv = Math.cos(t * w), sx = clamp(dirv * 5, -1, 1);
     const y = yM + H * .175 + Math.sin(t * .7) * 5 * s, sc = 92 * s / 150;
     // Sonar: svag, spredt puls i vandet
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     const per = 5.5, ph = fract(t / per);
     for (const o of [0, .12]) {
       const e = ph - o; if (e < 0) continue;
@@ -1474,6 +1483,7 @@
       const pxp = hx + sx * Math.cos(a) * r, pyp = y + Math.sin(a) * r + Math.sin(t + k) * 2 * s; ctx.globalAlpha = (1 - d) * .6; ctx.fillRect(pxp, pyp, .9 * s, .9 * s); }
     glow(ctx, hx, y + 1 * s, 12 * s, '255,250,225', .9, 1);
     // Skroget
+    uw();
     ctx.save(); ctx.translate(x, y); ctx.scale(sc * sx, sc); ctx.rotate(.04 * Math.sin(t * 1.1));
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     // skrue med kappe
@@ -1529,10 +1539,10 @@
       ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(px2 - 3.5, -5, 3, 1.6, -.6, 0, TAU); ctx.fill();
     }
     ctx.restore();
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     for (let k = 0; k < 3; k++) glow(ctx, x + sx * (-30 + k * 32) * sc, y - 1 * sc, 12 * s, '255,200,110', .3);
     // bobler fra skruen
-    ctx.globalCompositeOperation = 'source-over';
+    uw(); ctx.globalCompositeOperation = 'source-over';
     for (let k = 0; k < 14; k++) { const e = fract(t * .6 + k / 14), bx = x - sx * (92 + e * 60) * sc + Math.sin(k * 3 + t * 3) * 3 * s, by = y + Math.sin(k * 7) * 6 * s - e * 18 * s;
       ctx.globalAlpha = (1 - e) * .5; ctx.strokeStyle = '#dff6ff'; ctx.lineWidth = .6 * s; ctx.beginPath(); ctx.arc(bx, by, (.8 + hash(k, 2) * 1.6) * s, 0, TAU); ctx.stroke(); }
     ctx.globalAlpha = 1;
@@ -1545,10 +1555,10 @@
     const sz = 30 * s;
     x += Math.sin(t * .2) * 10 * s; y += Math.sin(t * .33) * 5 * s;
     const tip = [x - sz * .65, y - sz * .55 + Math.sin(t * 1.5) * 3 * s];
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     const pulse = .7 + .3 * Math.sin(t * 3);
     glow(ctx, tip[0], tip[1], 50 * s, '90,240,255', .35 * pulse);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    uw(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = '#0a0b1c';
     ctx.beginPath(); ctx.ellipse(x, y, sz / 2, sz / 3, 0, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + sz * .45, y); ctx.lineTo(x + sz * .8, y - sz * .25); ctx.lineTo(x + sz * .8, y + sz * .25); ctx.fill();
@@ -1558,9 +1568,10 @@
     for (let k = 0; k < 5; k++) { const tx = x - sz * .18 - k * sz * .06; ctx.moveTo(tx, y + sz * .05); ctx.lineTo(tx - sz * .03, y + sz * .14); ctx.lineTo(tx - sz * .06, y + sz * .05); } ctx.stroke();
     ctx.strokeStyle = '#2a2e44'; ctx.lineWidth = 1 * s;
     ctx.beginPath(); ctx.moveTo(x - sz * .1, y - sz * .3); ctx.quadraticCurveTo(x - sz * .4, y - sz * .8, tip[0], tip[1]); ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     glow(ctx, tip[0], tip[1], 8 * s, '200,255,255', 1, 1);
     glow(ctx, x - sz * .27, y - sz * .1, 3 * s, '90,240,255', .9, 1);
+    uw();
   }
 
   function kelp(t) {
@@ -1604,15 +1615,16 @@
         ctx.restore();
       }
       if (!k.fg) { // lys der skinner gennem de øverste blade
-        ctx.globalCompositeOperation = 'lighter';
+        em();
         for (let i = n - 6; i <= n; i += 2) glow(ctx, pts[i][0] + 10 * s, pts[i][1], 14 * s, '240,220,130', .08);
+        uw();
       }
       ctx.restore();
     }
   }
 
   function bubbles(t) {
-    ctx.globalCompositeOperation = 'lighter';
+    em();
     const src = [];
     if (G.sub) src.push([G.sub.x - G.sub.sx * 90 * G.sub.sc, G.sub.y, .5, 9]);
     src.push([G.chest.x + 2 * s, G.chest.y - 12 * s, .18, 6], [VW * .79, G.bed.yAt(VW * .79), .14, 7], [VW * .5, G.bed.yAt(VW * .5), .1, 4]);
@@ -1627,6 +1639,7 @@
         ctx.globalAlpha *= 1.4; ctx.fillStyle = '#ffffff'; ctx.fillRect(x - r * .5, y - r * .55, .8 * s, .8 * s);
       }
     });
+    uw();
   }
 
   function meniscus(t) {
@@ -1897,6 +1910,7 @@ uniform sampler2D uSky; uniform vec4 uSkyR;
 uniform sampler2D uLand; uniform vec4 uLandR;
 uniform sampler2D uSea; uniform vec4 uSeaR;
 uniform sampler2D uLandN; uniform sampler2D uSeaN; uniform float uNOn;
+uniform sampler2D uUW; uniform sampler2D uEM; uniform float uUWY; uniform float uUWH;
 uniform vec2 uView; uniform float uDpr; uniform float uCam;
 uniform vec2 uO0; uniform vec2 uO2; uniform vec2 uO3;
 out vec4 o;
@@ -2002,6 +2016,9 @@ void main(){
         Lc*=clamp(1.+rel*(.9+1.6*prox),.45,2.);
         Lc+=rimC*max(rel,0.)*prox*.5*L.a;
       }
+      vec3 Lu=L.rgb/max(L.a,.01);
+      float lamp=smoothstep(.78,.97,max(Lu.r,max(Lu.g,Lu.b)))*smoothstep(.25,.5,Lu.r-Lu.b+.3*(Lu.g-.5));
+      Lc+=L.rgb*lamp*1.6;
       col=col*(1.-L.a)+mix(Lc, hzc*L.a, hz*hz*.22)+add*L.a;
     }
     // menisk-film lige over vandlinjen
@@ -2037,6 +2054,16 @@ void main(){
     float fog=.04+.2*f;
     col=wc*(1.-S.a)+mix(lit,wc*S.a,fog);
     col+=vec3(.6,.9,.85)*ca*.05*light*(1.-S.a)*smoothstep(.5,.9,f);
+    // det levende (tang, ubåd, fisk …) får samme lys som havbunden
+    vec2 ouv=vec2(p.x/uView.x, (p.y-uUWY)/uUWH)+rw*vec2(1./uView.x,1./uUWH)*.6;
+    vec4 O=texture(uUW,ouv);
+    if(O.a>.003){
+      float oa=texture(uUW,ouv-vec2(0.,2.2*s/uUWH)).a;
+      vec3 lo=O.rgb*(.6+.85*light)+O.rgb*ca*1.25*light;
+      lo+=vec3(.55,.85,.8)*clamp(O.a-oa,0.,1.)*light*(.3+ca*1.6)*O.a;
+      lo*=exp(-vec3(1.1,.35,.2)*f*.8);
+      col=col*(1.-O.a)+mix(lo,wc*O.a,fog);
+    }
     // lysstråler
     vec2 src=vec2(sunX, yM-.62*H), d=sp-src;
     float ang=atan(d.x,d.y);
@@ -2050,6 +2077,7 @@ void main(){
     float du=sp.y-wy;
     float ub=exp(-du/(8.*s));
     float rip=vn(vec2(sp.x/(s*8.),uT*1.4))*.6+vn(vec2(sp.x/(s*3.),uT*2.3))*.4;
+    col+=texture(uEM,ouv).rgb*(1.-.3*f)*1.45;
     col=mix(col,vec3(.36,.66,.70),ub*(.25+.35*rip));
     col+=vec3(1.,.97,.9)*exp(-du/(1.6*s))*.5;
   }
@@ -2057,12 +2085,70 @@ void main(){
   vec2 sv=(sp-vec2(sunX,yH))/H;
   float sdist=length(sv*vec2(.8,1.4));
   col+=vec3(1.,.66,.4)*(.28*exp(-sdist*22.)+.08*exp(-sdist*5.));
-  // filmisk tone
-  col=col/(1.+col*.12)*1.06;
-  col+=(h12(gl_FragCoord.xy+fract(uT))-.5)/255.;
   o=vec4(col,1.);
 }`;
 
+  const FS_POST = `#version 300 es
+precision highp float;
+uniform sampler2D uA; uniform vec2 uPx; out vec4 o;
+`;
+  // lyse dele trækkes ud og skaleres ned
+  const FS_BRIGHT = FS_POST + `uniform float uThr;
+void main(){ vec2 uv=gl_FragCoord.xy*uPx, d=uPx*.25;
+  vec3 c=(texture(uA,uv-d).rgb+texture(uA,uv+d).rgb+texture(uA,uv+vec2(d.x,-d.y)).rgb+texture(uA,uv+vec2(-d.x,d.y)).rgb)*.25;
+  float l=max(c.r,max(c.g,c.b));
+  o=vec4(c*smoothstep(uThr,uThr+.7,l),1.); }`;
+  const FS_BLUR = FS_POST + `uniform vec2 uDir;
+void main(){ vec2 uv=gl_FragCoord.xy*uPx;
+  vec3 c=texture(uA,uv).rgb*.2270;
+  c+=(texture(uA,uv+uDir*1.3846).rgb+texture(uA,uv-uDir*1.3846).rgb)*.3162;
+  c+=(texture(uA,uv+uDir*3.2308).rgb+texture(uA,uv-uDir*3.2308).rgb)*.0703;
+  o=vec4(c,1.); }`;
+  const FS_COMP = FS_POST + `uniform sampler2D uB1; uniform sampler2D uB2; uniform float uBloom; uniform float uT;
+float hh(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){ vec2 uv=gl_FragCoord.xy*uPx;
+  vec3 c=texture(uA,uv).rgb;
+  c+=(texture(uB1,uv).rgb*.32+texture(uB2,uv).rgb*.42)*uBloom;
+  // filmisk tone
+  c=c/(1.+c*.12)*1.06;
+  // let gradering: kølige skygger, varme højlys
+  float l=dot(c,vec3(.3,.55,.15));
+  c=mix(c*vec3(.97,.99,1.04), c*vec3(1.035,1.,.96), smoothstep(.15,.8,l));
+  c+=(hh(gl_FragCoord.xy+fract(uT))-.5)/255.;
+  o=vec4(c,1.); }`;
+  let progBright = null, progBlur = null, progComp = null, POST = null, bloomOn = !Q.has('nobloom'), texUW = null, texEM = null;
+  function rtex(w, h) {
+    const hf = POST && POST.hf, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, hf ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, hf ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { t, f, w, h };
+  }
+  function postResize() {
+    const w = GLC.width, h = GLC.height;
+    if (POST && POST.w === w && POST.h === h) return;
+    if (POST) for (const k of ['scene', 'a1', 'b1', 'a2', 'b2']) { gl.deleteTexture(POST[k].t); gl.deleteFramebuffer(POST[k].f); }
+    const hf = POST ? POST.hf : !!gl.getExtension('EXT_color_buffer_float');
+    POST = { hf, w, h };
+    const w1 = Math.max(2, w >> 2), h1 = Math.max(2, h >> 2), w2 = Math.max(2, w >> 3), h2 = Math.max(2, h >> 3);
+    Object.assign(POST, { scene: rtex(w, h), a1: rtex(w1, h1), b1: rtex(w1, h1), a2: rtex(w2, h2), b2: rtex(w2, h2) });
+  }
+  function pass(p, src, dst, set) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null);
+    const w = dst ? dst.w : GLC.width, h = dst ? dst.h : GLC.height;
+    gl.viewport(0, 0, w, h); gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(U(p, 'uA'), 0);
+    gl.uniform2f(U(p, 'uPx'), 1 / w, 1 / h);
+    if (set) set(p);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function uploadCv(tex, c) {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (tex.w === c.width && tex.h === c.height) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); tex.w = c.width; tex.h = c.height; }
+  }
   let gl = null, GLC = null, progSky = null, progMain = null, vao = null, texSky = null, fbo = null, texLand = null, texSea = null, texRock = null, texN = {}, glScale = 1;
   const RECT = {};
   function shader(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.log('SHADERFEJL ' + gl.getShaderInfoLog(sh)); return null; } return sh; }
@@ -2074,7 +2160,9 @@ void main(){
     gl = GLC.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: FREEZE, powerPreference: 'high-performance' });
     if (!gl) { GLC.remove(); return false; }
     progSky = program(FS_SKY); progMain = program(FS_MAIN);
-    if (!progSky || !progMain) { GLC.remove(); gl = null; return false; }
+    progBright = program(FS_BRIGHT); progBlur = program(FS_BLUR); progComp = program(FS_COMP);
+    if (!progSky || !progMain || !progBright || !progBlur || !progComp) { GLC.remove(); gl = null; return false; }
+    texUW = mkTex(); texEM = mkTex();
     vao = gl.createVertexArray();
     GLC.addEventListener('webglcontextlost', e => { e.preventDefault(); stop(); });
     GLC.addEventListener('webglcontextrestored', () => { location.reload(); });
@@ -2090,6 +2178,10 @@ void main(){
     if (!gl) return;
     glScale = dpr > 1.5 ? .78 : 1;
     GLC.width = Math.max(2, Math.round(W * dpr * quality * glScale)); GLC.height = Math.max(2, Math.round(H * dpr * quality * glScale));
+    UWY = yM - 16 * s; uwK = GLC.width / W;
+    uwCv.width = GLC.width; uwCv.height = Math.max(2, Math.ceil((H - UWY) * uwK));
+    emCv.width = Math.max(2, uwCv.width >> 1); emCv.height = Math.max(2, uwCv.height >> 1);
+    postResize();
   }
   function glBuild() {
     if (!gl) return;
@@ -2132,8 +2224,16 @@ void main(){
   }
   function glFrame(t, o0, o2, o3) {
     if (!gl) return;
+    gl.bindVertexArray(vao);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.activeTexture(gl.TEXTURE5); uploadCv(texUW, uwCv);
+    gl.activeTexture(gl.TEXTURE6); uploadCv(texEM, emCv);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, POST.scene.f);
     gl.viewport(0, 0, GLC.width, GLC.height);
-    gl.useProgram(progMain); gl.bindVertexArray(vao);
+    gl.useProgram(progMain);
+    gl.uniform1i(U(progMain, 'uUW'), 5); gl.uniform1i(U(progMain, 'uEM'), 6);
+    gl.uniform1f(U(progMain, 'uUWY'), UWY); gl.uniform1f(U(progMain, 'uUWH'), uwCv.height / uwK);
     setGeo(progMain); gl.uniform1f(U(progMain, 'uT'), t);
     gl.uniform2f(U(progMain, 'uView'), W, H); gl.uniform1f(U(progMain, 'uDpr'), GLC.width / W); gl.uniform1f(U(progMain, 'uCam'), camX);
     gl.uniform2f(U(progMain, 'uO0'), o0[0], o0[1]); gl.uniform2f(U(progMain, 'uO2'), o2[0], o2[1]); gl.uniform2f(U(progMain, 'uO3'), o3[0], o3[1]);
@@ -2144,6 +2244,20 @@ void main(){
       gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(U(progMain, n), i); gl.uniform4f(U(progMain, rn), ...r);
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // Bloom: lyse dele sløres i to størrelser og lægges oven i
+    if (bloomOn) {
+      pass(progBright, POST.scene, POST.a1, p => gl.uniform1f(U(p, 'uThr'), 1.02));
+      pass(progBlur, POST.a1, POST.b1, p => gl.uniform2f(U(p, 'uDir'), 1 / POST.a1.w, 0));
+      pass(progBlur, POST.b1, POST.a1, p => gl.uniform2f(U(p, 'uDir'), 0, 1 / POST.a1.h));
+      pass(progBright, POST.a1, POST.a2, p => gl.uniform1f(U(p, 'uThr'), -10));
+      pass(progBlur, POST.a2, POST.b2, p => gl.uniform2f(U(p, 'uDir'), 1.6 / POST.a2.w, 0));
+      pass(progBlur, POST.b2, POST.a2, p => gl.uniform2f(U(p, 'uDir'), 0, 1.6 / POST.a2.h));
+    }
+    pass(progComp, POST.scene, null, p => {
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, POST.a1.t); gl.uniform1i(U(p, 'uB1'), 1);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, POST.a2.t); gl.uniform1i(U(p, 'uB2'), 2);
+      gl.uniform1f(U(p, 'uBloom'), bloomOn ? 1 : 0); gl.uniform1f(U(p, 'uT'), t);
+    });
   }
 
   let NOISE = null;
@@ -2462,6 +2576,7 @@ void main(){
     if (now - adaptT < 2500 || fpsN < 60) return;
     const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; adaptT = now;
     const old = quality;
+    if (avg > 26 && quality <= .5 && bloomOn) bloomOn = false;
     if (avg > 26 && quality > .5) quality = Math.max(.5, quality - .2);
     else if (avg < 17.5 && quality < 1) quality = Math.min(1, quality + .1);
     if (quality !== old) { cv.width = Math.round(W * dpr * quality); cv.height = Math.round(H * dpr * quality); dprQ = dpr * quality; glResize(); }
@@ -2485,6 +2600,12 @@ void main(){
     px += (ptx - px) * .05; py += (pty - py) * .05;
     const P = d => [-px * d * 22 * s, -py * d * 8 * s + scrollY * (1 - d) * .25];
     const o0 = P(.15), o2 = P(.45), o3 = P(.8);
+    // Under vandet: eget lærred, som shaderen lyser med kaustik, dis og farvetab
+    for (const c of [uwC, emC]) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+    uwC.setTransform(uwK, 0, 0, uwK, (-camX + o3[0]) * uwK, (o3[1] - UWY) * uwK);
+    const k2 = uwK * emCv.width / uwCv.width;
+    emC.setTransform(k2, 0, 0, k2, (-camX + o3[0]) * k2, (o3[1] - UWY) * k2);
+    ctx = uwC; underwater(t, o3[0], o3[1]); ctx = ctx0;
     glFrame(t, o0, o2, o3);
     ctx.setTransform(dprQ, 0, 0, dprQ, 0, 0);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -2497,14 +2618,6 @@ void main(){
     const C = G.court, k = Math.floor((t - 6) / 21);
     for (let j = k - 1; j <= k; j++) if (j >= 0) comet(t, [C.x + 10 * s, C.y - 30 * s], [VW * (.5 + hash(j) * .2), -H * .15], [VW * 1.08, H * (.08 + hash(j, 3) * .2)], 6 + j * 21, 4.2);
     clicks.forEach(c => { if (c.kind === 'comet') comet(t, c.p0, c.p1, c.p2, c.t, 2.8); });
-    // Under vandet
-    ctx.save(); at([0, 0]);
-    ctx.beginPath(); ctx.moveTo(-50, H + 50);
-    for (let x = -50; x <= VW + 50; x += 6 * s) ctx.lineTo(x, wave(x, t) + 1.5 * s);
-    ctx.lineTo(VW + 50, H + 50); ctx.closePath(); ctx.clip();
-    ctx.translate(o3[0], o3[1]);
-    underwater(t, o3[0], o3[1]);
-    ctx.restore();
     if (Q.has('hover')) hover = spots()[+Q.get('hover')] || null;
     if (hover) label(hover, t);
     if (running && !FREEZE && benchT === null) { adapt(now); requestAnimationFrame(frame); }
