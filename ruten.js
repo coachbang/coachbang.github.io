@@ -91,8 +91,9 @@
     const c = document.createElement('canvas');
     c.width = Math.ceil((w + 2 * m) * ldpr); c.height = Math.ceil((h + 2 * m) * ldpr);
     const g = c.getContext('2d');
+    if (MAT) { g.fillStyle = FLATN; g.fillRect(0, 0, c.width, c.height); }
     g.setTransform(ldpr, 0, 0, ldpr, (m - x0) * ldpr, (m - y0) * ldpr);
-    return { cv: c, c: g, x0, y0, w, h, m };
+    return { cv: c, c: MAT ? matCtx(g) : g, x0, y0, w, h, m };
   }
   function drawLayer(l, ox, oy) {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -121,7 +122,7 @@
     yH = H * .50; yS = H * .566; yM = H * .615;
     sunX = VW * .535; sunR = H * .052;
     buildGeometry();
-    buildLand(); buildSea(); buildGrain(); glBuild();
+    buildLand(); buildSea(); if (TEX.sten_n) buildMat(); buildGrain(); glBuild();
     if (camX > VW - W) camX = VW - W;
   }
 
@@ -451,7 +452,7 @@
       c.fillStyle = mix('#1f1026', '#6a3a4a', clamp(shade, 0, 1)); c.fillRect(bx + .35 * u, by + .35 * u, bw - .7 * u, th / 20 - .7 * u);
     }
     const tg = c.createLinearGradient(tx - tw / 2, 0, tx + tw / 2, 0); tg.addColorStop(0, 'rgba(10,4,16,.6)'); tg.addColorStop(.6, 'rgba(10,4,16,0)'); tg.addColorStop(1, 'rgba(255,170,130,.18)');
-    c.fillStyle = tg; c.fillRect(tx - tw / 2, ty - th, tw, th + 2 * u);
+    if (!MAT) { c.fillStyle = tg; c.fillRect(tx - tw / 2, ty - th, tw, th + 2 * u); }
     c.restore();
     c.fillStyle = '#2c1838';
     for (let k = 0; k < 5; k++) c.fillRect(tx - tw / 2 - 1.5 * u + k * (tw + 3 * u) / 4.6, ty - th - 5 * u, 2.6 * u, 5 * u);
@@ -604,11 +605,11 @@
     const rnd = rng(1234);
     // Fjerne klippeformationer (forrevne, i flere lag)
     // hvert lag tegnes dækkende på et mellemlærred (så teksturen ikke ændrer gennemsigtigheden) og lægges så på i disen
-    const tmp = document.createElement('canvas'); tmp.width = l.cv.width; tmp.height = l.cv.height;
-    const tc = tmp.getContext('2d');
+    const tmp = document.createElement('canvas'); tmp.width = l.cv.width; tmp.height = l.cv.height; tmp.__mat = true;
+    const tc = MAT ? matCtx(tmp.getContext('2d')) : tmp.getContext('2d');
     for (let layer = 0; layer < 3; layer++) {
       const c0 = c;
-      { const c = tc; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tmp.width, tmp.height); c.setTransform(c0.getTransform());
+      { const c = tc; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tmp.width, tmp.height); c.setTransform((c0.__raw || c0).getTransform());
       c.save();
       c.beginPath(); c.moveTo(-m, H + m);
       for (let x = -m; x <= VW + m; x += 3 * s) {
@@ -1895,6 +1896,7 @@ void main(){
 uniform sampler2D uSky; uniform vec4 uSkyR;
 uniform sampler2D uLand; uniform vec4 uLandR;
 uniform sampler2D uSea; uniform vec4 uSeaR;
+uniform sampler2D uLandN; uniform sampler2D uSeaN; uniform float uNOn;
 uniform vec2 uView; uniform float uDpr; uniform float uCam;
 uniform vec2 uO0; uniform vec2 uO2; uniform vec2 uO3;
 out vec4 o;
@@ -1992,7 +1994,15 @@ void main(){
       // let dis over de højeste dele af landet
       float hz=clamp((yS-q2.y)/(yS-yH*.62),0.,1.);
       vec3 hzc=tx(uSky,uSkyR,vec2(q0.x,yH-3.)).rgb;
-      col=col*(1.-L.a)+mix(L.rgb, hzc*L.a, hz*hz*.22)+add*L.a;
+      vec3 Lc=L.rgb;
+      if(uNOn>.5){
+        vec3 nl=normalize(tx(uLandN,uLandR,q2).rgb*2.-1.);
+        vec3 Ls=normalize(vec3(sign(sunX-q2.x)*.85, .3, .45));
+        float rel=dot(nl,Ls)-Ls.z;
+        Lc*=clamp(1.+rel*(.9+1.6*prox),.45,2.);
+        Lc+=rimC*max(rel,0.)*prox*.5*L.a;
+      }
+      col=col*(1.-L.a)+mix(Lc, hzc*L.a, hz*hz*.22)+add*L.a;
     }
     // menisk-film lige over vandlinjen
     float dm=wy-sp.y;
@@ -2009,7 +2019,17 @@ void main(){
     float light=exp(-f*1.45);
     float ca=caustic(q3/(s*95.));
     vec3 obj=S.rgb;
-    vec3 lit=obj*(.7+.9*light)+obj*ca*1.4*light;
+    vec3 lit;
+    if(uNOn>.5 && S.a>.01){
+      vec3 nn=normalize(tx(uSeaN,uSeaR,q3+rw).rgb*2.-1.);
+      vec3 Ld=normalize(vec3((sunX-sp.x)/VW*.7, .9, .5));
+      float ndl=dot(nn,Ld), rel=ndl-Ld.z;
+      // kaustikken brydes af relieffet og samler sig på flader der vender opad
+      float ca2=caustic((q3+nn.xy*vec2(1.,-1.)*s*7.)/(s*95.));
+      float up=clamp(1.+rel*1.6,.3,2.);
+      float spec=pow(clamp(dot(reflect(-Ld,nn),vec3(0.,0.,1.)),0.,1.),18.);
+      lit=obj*(.66+.9*light)*clamp(1.+rel*.95,.55,1.6)+obj*ca2*1.5*light*up+vec3(.7,.95,.9)*spec*ca2*light*.18*S.a;
+    } else lit=obj*(.7+.9*light)+obj*ca*1.4*light;
     float au=tx(uSea,uSeaR,q3+rw-vec2(0.,2.5*s)).a;
     float topE=clamp(S.a-au,0.,1.);
     lit+=vec3(.55,.85,.8)*topE*light*(.35+ca*1.8)*S.a;
@@ -2043,7 +2063,7 @@ void main(){
   o=vec4(col,1.);
 }`;
 
-  let gl = null, GLC = null, progSky = null, progMain = null, vao = null, texSky = null, fbo = null, texLand = null, texSea = null, texRock = null, glScale = 1;
+  let gl = null, GLC = null, progSky = null, progMain = null, vao = null, texSky = null, fbo = null, texLand = null, texSea = null, texRock = null, texN = {}, glScale = 1;
   const RECT = {};
   function shader(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.log('SHADERFEJL ' + gl.getShaderInfoLog(sh)); return null; } return sh; }
   function program(fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.log('LINKFEJL ' + gl.getProgramInfoLog(p)); return null; } p.u = {}; return p; }
@@ -2104,6 +2124,11 @@ void main(){
       if (key === 'land') texLand = t2; else texSea = t2;
     }
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const [key, l] of [['landN', L.landN], ['seaN', L.seaN]]) {
+      if (texN[key]) { gl.deleteTexture(texN[key]); texN[key] = null; }
+      if (!l || l.cv.width !== (key === 'landN' ? L.land : L.sea).cv.width) continue;
+      texN[key] = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
+    }
   }
   function glFrame(t, o0, o2, o3) {
     if (!gl) return;
@@ -2112,6 +2137,9 @@ void main(){
     setGeo(progMain); gl.uniform1f(U(progMain, 'uT'), t);
     gl.uniform2f(U(progMain, 'uView'), W, H); gl.uniform1f(U(progMain, 'uDpr'), GLC.width / W); gl.uniform1f(U(progMain, 'uCam'), camX);
     gl.uniform2f(U(progMain, 'uO0'), o0[0], o0[1]); gl.uniform2f(U(progMain, 'uO2'), o2[0], o2[1]); gl.uniform2f(U(progMain, 'uO3'), o3[0], o3[1]);
+    const nOn = texN.landN && texN.seaN ? 1 : 0;
+    gl.uniform1f(U(progMain, 'uNOn'), nOn);
+    [['uLandN', texN.landN || texLand], ['uSeaN', texN.seaN || texSea]].forEach(([n, tex], i) => { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(U(progMain, n), 3 + i); });
     [['uSky', texSky, 'uSkyR', RECT.sky], ['uLand', texLand, 'uLandR', RECT.land], ['uSea', texSea, 'uSeaR', RECT.sea]].forEach(([n, tex, rn, r], i) => {
       gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(U(progMain, n), i); gl.uniform4f(U(progMain, rn), ...r);
     });
@@ -2133,8 +2161,38 @@ void main(){
   // Fotoscannede CC0-teksturer fra ambientCG (relief bagt ind i farven), se /grafik/tex/LICENSER.md
   const TEXN = ['sten', 'klippe', 'strand', 'havbund', 'murvaerk', 'vragtrae', 'planker', 'straa'];
   const TEX = {};
+  // Materialepas: samme tegning en gang til, hvor alle farver er en neutral normal (vender mod beskueren)
+  // og teksturerne er deres normal-kort. Giver normal-lag, som shaderen lyser med.
+  let MAT = false;
+  const FLATN = 'rgb(128,128,255)';
+  function matCtx(g) {
+    return new Proxy(g, {
+      get(t, k) {
+        if (k === '__raw') return t;
+        if (k === 'drawImage') return (im, ...a) => { if (im && im.__mat) t.drawImage(im, ...a); };
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      },
+      set(t, k, v) {
+        if (k === 'fillStyle' || k === 'strokeStyle') {
+          // svage toninger og skygger skal ikke slette relieffet under sig
+          const m = typeof v === 'string' && /^rgba\([^)]*,\s*([\d.]+)\)$/.exec(v);
+          v = m && +m[1] < .5 ? 'rgba(0,0,0,0)' : FLATN;
+        }
+        else if (k === 'globalCompositeOperation') v = 'source-over';
+        t[k] = v; return true;
+      }
+    });
+  }
+  function buildMat() {
+    const keep = { land: L.land, sea: L.sea };
+    MAT = true;
+    const t0 = performance.now();
+    try { buildLand(); buildSea(); L.landN = L.land; L.seaN = L.sea; }
+    finally { MAT = false; L.land = keep.land; L.sea = keep.sea; }
+    if (Q.has('bench')) console.log('MAT ms', (performance.now() - t0).toFixed(0));
+  }
   function loadTex() {
-    return Promise.all(TEXN.map(n => new Promise(res => {
+    return Promise.all(TEXN.flatMap(n => [n, n + '_n']).map(n => new Promise(res => {
       const im = new Image(); im.decoding = 'async';
       im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { TEX[n] = im; res(); }); };
       im.onerror = () => res(); im.src = '/grafik/tex/' + n + '.webp';
@@ -2142,7 +2200,8 @@ void main(){
   }
   // tile = flisens bredde i scene-px (ved s=1)
   function texFill(c, name, alpha, tile, op = 'overlay', rot = 0) {
-    const im = TEX[name];
+    const im = TEX[MAT ? name + '_n' : name];
+    if (MAT) { if (!im) return; c = c.__raw || c; op = 'source-over'; }
     if (!im) return texturize(c, alpha * .8, tile / 180, op === 'multiply' ? 'multiply' : 'overlay');
     c.save(); c.globalCompositeOperation = op; c.globalAlpha = alpha;
     const pat = c.createPattern(im, 'repeat'), k = tile * s / im.width;
@@ -2150,6 +2209,7 @@ void main(){
     c.fillStyle = pat; c.fillRect(-1e4, -1e4, 2e4, 2e4); c.restore();
   }
   function texturize(c, alpha, scale = 1, op = 'soft-light') {
+    if (MAT) return;
     c.save(); c.globalCompositeOperation = op; c.globalAlpha = alpha;
     const pat = c.createPattern(noiseTex(), 'repeat'); pat.setTransform && pat.setTransform(new DOMMatrix().scale(scale * s));
     c.fillStyle = pat; c.fillRect(-1e4, -1e4, 2e4, 2e4); c.restore();
@@ -2482,7 +2542,7 @@ void main(){
 
   if (!initGL()) { const sc = document.createElement('script'); sc.src = '/ruten-klassisk.js'; document.body.appendChild(sc); return; }
   layout();
-  loadTex().then(() => { if (!Object.keys(TEX).length) return; buildLand(); buildSea(); glBuild(); if (!running) requestAnimationFrame(frame); });
+  loadTex().then(() => { if (!Object.keys(TEX).length) return; buildLand(); buildSea(); if (TEX.sten_n) buildMat(); glBuild(); if (!running) requestAnimationFrame(frame); });
   if (Q.has('bench')) { const a = performance.now(); for (let i = 0; i < 120; i++) { frameAt(10 + i / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } console.log('BENCH ms/billede', ((performance.now() - a) / 120).toFixed(2), 'W', W, 'H', H, 'VW', VW | 0, 'dpr', dpr, 'ldpr', ldpr.toFixed(2)); }
   window.addEventListener('resize', resize);
   new ResizeObserver(resize).observe(cv);
