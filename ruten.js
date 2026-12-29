@@ -1694,15 +1694,7 @@
     // En lille sejlbåd med lanterne krydser bugten
     const per = 140, ph = fract((t + 40) / per), x = lerp(-VW * .05, VW * 1.05, ph), y = yS + (yM - yS) * .45 + Math.sin(t * 1.2) * .8 * s;
     const u = s * 1.15, near = 1 - clamp(Math.abs(x - sunX) / (VW * .5), 0, 1);
-    // kølvand
-    ctx.globalCompositeOperation = 'lighter';
-    for (let k = 1; k < 9; k++) {
-      ctx.globalAlpha = .22 * (1 - k / 9); ctx.strokeStyle = '#ffd9c0'; ctx.lineWidth = .7 * s;
-      const wx = x - k * 7 * u, sp = k * 1.1 * u;
-      ctx.beginPath(); ctx.moveTo(wx - 4 * u, y + 1 * u - sp * .3); ctx.lineTo(wx + 3 * u, y + 1 * u); ctx.moveTo(wx - 4 * u, y + 2 * u + sp * .3); ctx.lineTo(wx + 3 * u, y + 2 * u); ctx.stroke();
-    }
-    // spejling af lanternen
-    for (let j = 0; j < 4; j++) { ctx.globalAlpha = .35 - j * .07; ctx.fillStyle = '#ffc070'; ctx.fillRect(x + 6 * u - (1.5 + Math.sin(t * 4 + j)) * u, y + 3 * u + j * 2 * u, (3 + Math.sin(t * 3 + j)) * u, .7 * u); }
+    G.boat = { x, y: y + 2 * u, u }; // kølvand og lanternens spejling tegnes i shaderen
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 1.2) * .04);
     ctx.fillStyle = '#1a0e22';
@@ -1911,6 +1903,7 @@ uniform sampler2D uLand; uniform vec4 uLandR;
 uniform sampler2D uSea; uniform vec4 uSeaR;
 uniform sampler2D uLandN; uniform sampler2D uSeaN; uniform float uNOn;
 uniform sampler2D uUW; uniform sampler2D uEM; uniform float uUWY; uniform float uUWH;
+uniform vec4 uLp[16]; uniform vec4 uLc[16]; uniform int uNL; uniform vec3 uBoat;
 uniform vec2 uView; uniform float uDpr; uniform float uCam;
 uniform vec2 uO0; uniform vec2 uO2; uniform vec2 uO3;
 out vec4 o;
@@ -1995,12 +1988,46 @@ void main(){
       float spec=pow(clamp(hc*1.3-.15,0.,1.),9.)+pow(clamp(vn(w*vec2(9.,8.)+uT*vec2(.4,-2.)),0.,1.),22.)*.7;
       col+=vec3(1.,.82,.56)*spec*colm*(2.4-z)*1.5;
       col+=vec3(1.,.8,.55)*.35*exp(-abs(q0.y-yH)/(1.5*s))*exp(-abs(q0.x-sunX)/(VW*.12));
+      // lys fra land spejles som lange, dirrende striber
+      for(int i=0;i<16;i++){
+        if(i>=uNL) break;
+        vec4 P=uLp[i], C=uLc[i];
+        vec2 qq=C.w>.5 ? q0 : q2;
+        float wl=P.z; if(qq.y<wl) continue;
+        float my=wl+(wl-P.y)*.45;
+        float v=(qq.y-wl)/max(my-wl,2.*s);
+        float dx=qq.x-P.x-gr.x*s*(4.+18.*z);
+        float wd=(.9+(qq.y-wl)*.07)*s;
+        float sh=smoothstep(.3,.75,vn(vec2(dx/(s*2.5), qq.y/(s*1.1)-uT*1.8)));
+        float I=exp(-dx*dx/(wd*wd))*smoothstep(0.,.1,v)*(1.-smoothstep(.85,1.6,v))*(.3+.95*sh);
+        col+=C.rgb*I*P.w*1.5;
+      }
+      // skum langs strandkanten og bådens kølvand
+      if(q2.y>yS-1.){
+        float d=q2.y-yS;
+        vec3 amb=mix(tx(uSky,uSkyR,vec2(q0.x,yH-25.*s)).rgb, tx(uSky,uSkyR,vec2(q0.x,yH-4.*s)).rgb, .5);
+        float shore=tx(uLand,uLandR,vec2(q2.x,yS-2.*s)).a;
+        float wash=.5+.5*sin(uT*1.1+q2.x/(s*55.));
+        float fw=(1.6+3.4*wash)*s;
+        float fn=vn(vec2(q2.x/(s*5.)+uT*.2, d/(s*1.2)-uT*.9))*.6+vn(vec2(q2.x/(s*1.8), d/(s*.6)+uT*.5))*.4;
+        float foam=shore*exp(-d/fw)*smoothstep(.38,.78,fn)*(.6+.4*wash);
+        col+=(amb*2.3+vec3(.09,.085,.1))*foam*1.15;
+        if(uBoat.z>.5){
+          vec2 r=q2-uBoat.xy; float al=-r.x;
+          if(al>-3.*s){
+            float alp=max(al,0.), sp=alp*.15;
+            float arms=exp(-pow((abs(r.y)-sp*.5)/(.8*s),2.))+exp(-pow(r.y/(1.1*s),2.))*.7*exp(-alp/(30.*s));
+            float wk=arms*exp(-alp/(75.*s))*smoothstep(-3.*s,2.*s,al)*smoothstep(.3,.8,vn(vec2(alp/(s*2.),r.y/(s*.7)-uT*1.5)));
+            col+=(amb*2.4+vec3(.08))*wk*1.3;
+          }
+        }
+      }
     }
     vec4 L=tx(uLand,uLandR,q2);
     if(L.a>.004){
       vec2 toS=vec2(sunX-q2.x, yH-q2.y); float dS=length(toS); toS/=max(dS,1.);
       float a1=tx(uLand,uLandR,q2+toS*.9*s).a, a2=tx(uLand,uLandR,q2+toS*2.2*s).a;
-      float edge=clamp(L.a-(a1*.55+a2*.45),0.,1.);
+      float edge=clamp(L.a-(a1*.55+a2*.45),0.,1.)*(.3+.7*tx(uLand,uLandR,q2-toS*2.5*s).a);
       float prox=exp(-dS/(VW*.36));
       vec3 rimC=mix(vec3(1.,.42,.42), vec3(1.,.8,.52), prox);
       float thin=clamp(L.a*(1.-L.a)*4.,0.,1.);
@@ -2222,6 +2249,18 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
       texN[key] = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
     }
   }
+  // Lys, der spejles i vandet: [x, y, vandlinje, styrke, r, g, b, lag (0 = land, 1 = fjern kyst)]
+  const LP = new Float32Array(64), LC = new Float32Array(64);
+  function lightList() {
+    const a = [];
+    if (G.lamps) for (const [x, y] of G.lamps) a.push([x, y, yS, 1, 1, .97, .86, 0]);
+    if (G.jettyLamp) a.push([G.jettyLamp[0], G.jettyLamp[1], yS, .85, 1, .78, .45, 0]);
+    if (G.boat) a.push([G.boat.x + 6 * G.boat.u, G.boat.y - 6 * G.boat.u, G.boat.y, .9, 1, .72, .38, 0]);
+    if (G.village) for (const v of G.village) a.push(v);
+    const n = Math.min(16, a.length);
+    for (let i = 0; i < n; i++) { const v = a[i]; LP.set([v[0], v[1], v[2], v[3]], i * 4); LC.set([v[4], v[5], v[6], v[7]], i * 4); }
+    return n;
+  }
   function glFrame(t, o0, o2, o3) {
     if (!gl) return;
     gl.bindVertexArray(vao);
@@ -2233,6 +2272,8 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     gl.viewport(0, 0, GLC.width, GLC.height);
     gl.useProgram(progMain);
     gl.uniform1i(U(progMain, 'uUW'), 5); gl.uniform1i(U(progMain, 'uEM'), 6);
+    gl.uniform1i(U(progMain, 'uNL'), lightList()); gl.uniform4fv(U(progMain, 'uLp[0]'), LP); gl.uniform4fv(U(progMain, 'uLc[0]'), LC);
+    gl.uniform3f(U(progMain, 'uBoat'), G.boat ? G.boat.x : 0, G.boat ? G.boat.y : 0, G.boat ? 1 : 0);
     gl.uniform1f(U(progMain, 'uUWY'), UWY); gl.uniform1f(U(progMain, 'uUWH'), uwCv.height / uwK);
     setGeo(progMain); gl.uniform1f(U(progMain, 'uT'), t);
     gl.uniform2f(U(progMain, 'uView'), W, H); gl.uniform1f(U(progMain, 'uDpr'), GLC.width / W); gl.uniform1f(U(progMain, 'uCam'), camX);
