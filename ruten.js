@@ -139,8 +139,8 @@
       [.345, .532], [.38, .539], [.43, .542], [.47, .552], [.50, .566]], 3, 7);
     G.right = profile([[.60, .566], [.625, .556], [.66, .52], [.70, .47], [.75, .40], [.80, .345], [.85, .312], [.90, .318],
       [.95, .345], [1.0, .37], [1.06, .38]], 9, 10);
-    G.bed = profile([[-.05, .835], [.05, .855], [.16, .875], [.27, .893], [.36, .898], [.46, .905], [.56, .91], [.65, .9],
-      [.74, .882], [.84, .862], [.94, .848], [1.06, .835]], 21, 9);
+    G.bed = profile([[-.05, .805], [.05, .825], [.16, .845], [.27, .862], [.36, .868], [.46, .874], [.56, .878], [.65, .869],
+      [.74, .852], [.84, .832], [.94, .818], [1.06, .805]], 21, 9);
     const hx = VW * .175; G.house = { x: hx, y: G.left.yAt(hx) + 2 * s };
     G.tower = { x: hx - 40 * s, y: G.left.yAt(hx - 40 * s) + 2 * s };
     G.tower.top = [G.tower.x, G.tower.y - 74 * s];
@@ -815,7 +815,7 @@
     const items = [];
     for (let i = 0; i < 44; i++) items.push({ x: VW * (.63 + rnd() * .27), k: i % 6, col: cols[i % cols.length], z: rnd() });
     items.sort((a, b) => a.z - b.z).forEach(it => {
-      const x = it.x, y = G.bed.yAt(x) + (3 + it.z * 12) * s, sz = .8 + it.z * .7, col = mix(it.col, '#2a3a50', .2 + (1 - it.z) * .25);
+      const x = it.x, y = G.bed.yAt(x) + (3 + it.z * 12) * s, sz = .8 + it.z * .7, col = mix(mix(it.col, '#8a6a5a', .35), '#24384c', .28 + (1 - it.z) * .25);
       if (it.k <= 1) {
         const P = []; branch(P, x, y, -Math.PI / 2 + (rnd() - .5) * .5, (11 + rnd() * 9) * s * sz, 3.6 * s * sz, 4);
         c.lineCap = 'round'; c.strokeStyle = col;
@@ -1417,7 +1417,7 @@
     }
     uw();
     submarine(t);
-    angler(t, VW * .935, H * .9);
+    angler(t, VW * .935, H * .87);
     kelp(t);
     bubbles(t);
   }
@@ -2029,11 +2029,11 @@ void main(){
     vec2 q3=sp-uO3;
     vec2 rw=vec2(vn(sp/(s*38.)+vec2(uT*.4,0.))-.5, vn(sp/(s*38.)+vec2(5.,uT*.35))-.5)*s*4.5;
     vec4 S=tx(uSea,uSeaR,q3+rw);
-    vec3 top=vec3(.045,.22,.33), mid=vec3(.018,.10,.21), bot=vec3(.006,.02,.06);
+    vec3 top=vec3(.045,.22,.33), mid=vec3(.02,.11,.22), bot=vec3(.012,.042,.09);
     vec3 wc=mix(top,mid,smoothstep(0.,.45,f)); wc=mix(wc,bot,smoothstep(.35,1.,f));
     float sunC=exp(-abs(sp.x-sunX)/(VW*.26));
     wc+=vec3(.32,.30,.18)*sunC*pow(1.-f,2.4)*.6;
-    float light=exp(-f*1.45);
+    float light=exp(-f*1.2);
     float ca=caustic(q3/(s*95.));
     vec3 obj=S.rgb;
     vec3 lit;
