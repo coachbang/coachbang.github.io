@@ -80,7 +80,42 @@
     x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     sprites.set(key, c); return c;
   }
-  function glow(c, x, y, r, rgb, a, kind = 0) { if (a <= 0.003 || r <= 0) return; c.globalAlpha = a > 1 ? 1 : a; c.drawImage(sprite(rgb, kind), x - r, y - r, 2 * r, 2 * r); }
+  function glow(c, x, y, r, rgb, a, kind = 0) { if (DAY) { rgb = dayRGB(rgb); if (!rgb) return; } if (a <= 0.003 || r <= 0) return; c.globalAlpha = a > 1 ? 1 : a; c.drawImage(sprite(rgb, kind), x - r, y - r, 2 * r, 2 * r); }
+
+  // ---------- Døgnet efter dansk tid ----------
+  // Solhøjde over København ud fra klokkeslæt og årstid; wd = mod dag, wn = mod nat (0 = solnedgang)
+  const DN = { el: -1, wd: 0, wn: 0, lamp: 1, star: 1, hor: 1, mist: 1, sunY: 0, moon: [0, 0, 0, 0], key: '', at: -1e9 };
+  function cphNow() {
+    const now = new Date();
+    let hrs = now.getHours() + now.getMinutes() / 60, off = -now.getTimezoneOffset() / 60, y = now.getFullYear(), mo = now.getMonth(), d = now.getDate();
+    try {
+      const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Copenhagen', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now);
+      const g = k => +f.find(q => q.type === k).value;
+      hrs = g('hour') + g('minute') / 60; y = g('year'); mo = g('month') - 1; d = g('day');
+      off = Math.round(((hrs - (now.getUTCHours() + now.getUTCMinutes() / 60)) % 24 + 36) % 24 - 12);
+    } catch (e) {}
+    return { now, hrs, off, doy: Math.round((Date.UTC(y, mo, d) - Date.UTC(y, 0, 0)) / 864e5) };
+  }
+  function dayState() {
+    const c = cphNow();
+    const hrs = Q.has('hour') ? parseFloat(Q.get('hour')) : c.hrs;
+    const doy = Q.has('doy') ? +Q.get('doy') : c.doy;
+    const R = Math.PI / 180, dec = 23.44 * Math.sin(TAU * (284 + doy) / 365) * R, lat = 55.68 * R;
+    const ha = (hrs - c.off + 12.57 / 15 - 12) * 15 * R;
+    const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) / R;
+    DN.el = el;
+    DN.wd = smooth(clamp((el + 1) / 13, 0, 1));
+    DN.wn = smooth(clamp((-1 - el) / 12, 0, 1));
+    DN.lamp = 1 - smooth(clamp((el - 1) / 6, 0, 1));
+    DN.star = Math.pow(1 - DN.wd, 3) * (1 + DN.wn * .5);
+    DN.hor = (1 - smooth(clamp((el - .5) / 9, 0, 1))) * (1 - .8 * DN.wn);
+    DN.mist = .55 + .7 * DN.wn + 1.1 * Math.exp(-Math.pow((el - 1.5) / 4, 2)) * (hrs < 13 ? 1 : .25);
+    DN.sunY = yH + sunR * .28 - clamp(el + 1, -6, 42) * H * .0105;
+    const ph = Q.has('moon') ? +Q.get('moon') : fract((c.now - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588);
+    DN.moon = [VW * .3, yH - H * .335, ph, smooth(clamp((-el - 2) / 7, 0, 1))];
+    const key = [DN.wd, DN.wn, DN.moon[3]].map(v => Math.round(v * 150)).join('/') + '/' + Math.round(ph * 60);
+    const changed = key !== DN.key; DN.key = key; return changed;
+  }
 
   // ---------- Tilstand og layout ----------
   let W = 0, H = 0, VW = 0, dpr = 1, ldpr = 1, s = 1;
@@ -100,7 +135,7 @@
     const g = c.getContext('2d');
     if (MAT) { g.fillStyle = FLATN; g.fillRect(0, 0, c.width, c.height); }
     g.setTransform(ldpr, 0, 0, ldpr, (m - x0) * ldpr, (m - y0) * ldpr);
-    return { cv: c, c: MAT ? matCtx(g) : g, x0, y0, w, h, m };
+    return { cv: c, c: MAT ? matCtx(g) : DAY ? dayCtx(g) : g, x0, y0, w, h, m };
   }
   function drawLayer(l, ox, oy) {
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -129,7 +164,7 @@
     yH = H * .50; yS = H * .566; yM = H * .615;
     sunX = VW * .535; sunR = H * .052;
     buildGeometry();
-    buildLand(); buildSea(); if (TEX.sten_n) buildMat(); buildGrain(); glBuild();
+    dayState(); L.landDay = null; buildLand(); buildSea(); if (TEX.sten_n) buildMat(); if (DN.wd > .001) buildDay(); buildGrain(); glBuild();
     if (camX > VW - W) camX = VW - W;
   }
 
@@ -1075,19 +1110,19 @@
     ctx.globalCompositeOperation = 'lighter';
     G.windows.forEach(([x, y, k], i) => {
       const fl = .85 + .1 * Math.sin(t * 7 + i * 3) + .05 * Math.sin(t * 13 + i);
-      glow(ctx, x, y, 16 * s * k, '255,190,100', .55 * fl);
+      glow(ctx, x, y, 16 * s * k, '255,190,100', .55 * fl * DN.lamp);
       // spejling i vandet
       const ry = yS + (yS - y) * .42;
-      ctx.globalAlpha = .25 * fl; ctx.fillStyle = '#ffc070';
+      ctx.globalAlpha = .25 * fl * DN.lamp; ctx.fillStyle = '#ffc070';
       for (let j = 0; j < 4; j++) ctx.fillRect(x - (2 + Math.sin(t * 3 + j + i) * 1.5) * s, ry + j * 2.2 * s - 3 * s, (4 + Math.sin(t * 2 + j) * 2) * s, .8 * s);
     });
-    glow(ctx, G.house.x + 4 * s, G.house.y, 60 * s, '255,170,90', .16);
+    glow(ctx, G.house.x + 4 * s, G.house.y, 60 * s, '255,170,90', .16 * DN.lamp);
     // Røg fra skorstenen
     ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 9; i++) {
       const life = fract(t * .09 + i / 9), x = G.chimney[0] + life * 26 * s + Math.sin(life * 6 + i) * 3 * s, y = G.chimney[1] - life * 46 * s;
       const r = (2 + life * 9) * s; ctx.globalAlpha = .22 * Math.sin(Math.PI * life);
-      ctx.fillStyle = '#d9a3b8'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = DN.wd > .5 ? '#e4e6ea' : DN.wn > .5 ? '#5a6078' : '#d9a3b8'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
     }
     // Flag
     const [fx, fy] = G.flag;
@@ -1171,17 +1206,17 @@
     G.lamps.forEach(([lx, ly], i) => {
       const g = ctx.createLinearGradient(0, ly, 0, C.front);
       g.addColorStop(0, 'rgba(255,250,225,.30)'); g.addColorStop(1, 'rgba(255,250,225,0)');
-      ctx.globalAlpha = .9 + .1 * Math.sin(t * 40 + i);
+      ctx.globalAlpha = (.9 + .1 * Math.sin(t * 40 + i)) * DN.lamp;
       ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(lx - 3 * u, ly); ctx.lineTo(lx + 3 * u, ly);
       const dir = i ? -1 : 1; ctx.lineTo(C.x + dir * 6 * u, C.front + 2 * u); ctx.lineTo(C.x + dir * (C.fw / 2 + 16 * u) * -1 + dir * 0, C.front + 2 * u); ctx.closePath(); ctx.fill();
-      glow(ctx, lx, ly, 22 * u, '255,245,210', .8, 1);
+      glow(ctx, lx, ly, 22 * u, '255,245,210', .8 * (.25 + .75 * DN.lamp), 1);
       // Støvkorn i lyset
       for (let j = 0; j < 10; j++) {
         const f = fract(hash(j, i) + t * .05 * (1 + hash(j, 4))), mx = lerp(lx, C.x + dir * 20 * u * hash(j, 6) - dir * 30 * u, f) + Math.sin(t + j) * 3 * u, my = lerp(ly, C.front, f);
-        glow(ctx, mx, my, 2.2 * u, '255,245,210', .6 * Math.sin(Math.PI * f), 1);
+        glow(ctx, mx, my, 2.2 * u, '255,245,210', .6 * Math.sin(Math.PI * f) * DN.lamp, 1);
       }
     });
-    glow(ctx, C.x, (C.back + C.front) / 2, 70 * u, '180,255,210', .18);
+    glow(ctx, C.x, (C.back + C.front) / 2, 70 * u, '180,255,210', .18 * DN.lamp);
     // Spillere og fjerbold
     const per = 1.7, ph = fract(t / per), hitter = Math.floor(t / per) % 2;
     const pA = [C.x - C.fw * .33, C.y + 9 * u], pB = [C.x + C.fw * .31, C.y + 6 * u];
@@ -1398,7 +1433,7 @@
       const by = Math.min(prof.yAt(bx) + (zone === 1 ? 20 : 8) * s + hash(i, 2) * 30 * s, yS - 6 * s);
       const x = bx + (noise1(t * .3 + i * 7, 1) - .5) * 40 * s, y = by + (noise1(t * .25 + i * 3, 2) - .5) * 22 * s;
       const blink = Math.pow(Math.max(0, Math.sin(t * (.8 + hash(i, 3)) + i * 2)), 6);
-      glow(ctx, x, y, 7 * s, '210,255,120', blink * .9, 1);
+      glow(ctx, x, y, 7 * s, '210,255,120', blink * .9 * DN.lamp, 1);
     }
   }
 
@@ -1686,7 +1721,7 @@
     // Gnister hvor solen rammer
     for (let i = 0; i < 30; i++) {
       const x = sunX + (hash(i, Math.floor(t * 1.5)) - .5) * VW * .35, y = wave(x, t);
-      const a = Math.pow(Math.sin(Math.PI * fract(t * 1.5 + hash(i, 4))), 4) * (1 - Math.abs(x - sunX) / (VW * .18));
+      const a = Math.pow(Math.sin(Math.PI * fract(t * 1.5 + hash(i, 4))), 4) * (1 - Math.abs(x - sunX) / (VW * .18)) * (.25 + .75 * DN.hor) * (1 - DN.wn);
       glow(ctx, x, y, 6 * s, '255,245,220', a, 1);
     }
   }
@@ -1695,16 +1730,16 @@
     // Anamorf solstråle og dis langs kysten
     ctx.globalCompositeOperation = 'lighter';
     ctx.save(); ctx.translate(sunX, yH - sunR * .1); ctx.scale(14, .32);
-    glow(ctx, 0, 0, sunR * 1.1, '255,200,150', .35 + .05 * Math.sin(t * .9));
+    glow(ctx, 0, 0, sunR * 1.1, '255,200,150', (.35 + .05 * Math.sin(t * .9)) * DN.hor);
     ctx.restore();
     ctx.save(); ctx.translate(sunX, yH - sunR * .1); ctx.scale(5, .12);
-    glow(ctx, 0, 0, sunR * 1.6, '255,235,200', .5);
+    glow(ctx, 0, 0, sunR * 1.6, '255,235,200', .5 * DN.hor);
     ctx.restore();
     for (let i = 0; i < 14; i++) {
       const x = ((hash(i, 2) * VW * 1.2 + t * (4 + 3 * hash(i, 4)) * s) % (VW * 1.2)) - VW * .1;
       const near = 1 - clamp(Math.abs(x - sunX) / (VW * .6), 0, 1);
       ctx.save(); ctx.translate(x, yS - 4 * s - hash(i, 7) * 6 * s); ctx.scale(6, 1);
-      glow(ctx, 0, 0, 14 * s, near > .5 ? '255,180,150' : '200,140,200', (.05 + .07 * near) * (.6 + .4 * Math.sin(t * .3 + i)));
+      glow(ctx, 0, 0, 14 * s, DN.wd > .5 ? '235,240,250' : near > .5 ? '255,180,150' : '200,140,200', (.05 + .07 * near) * (.6 + .4 * Math.sin(t * .3 + i)) * (1 - .4 * DN.wd));
       ctx.restore();
     }
   }
@@ -1726,21 +1761,21 @@
     ctx.beginPath(); ctx.moveTo(.8 * u, -21 * u); ctx.quadraticCurveTo(6 * u, -12 * u, 8 * u, -4.5 * u); ctx.lineTo(.8 * u, -4.5 * u); ctx.fill();
     ctx.restore();
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, x + 6 * u, y - 4 * u, 12 * u, '255,190,100', .8, 1);
+    glow(ctx, x + 6 * u, y - 4 * u, 12 * u, '255,190,100', .8 * DN.lamp, 1);
   }
 
   function shootingStars(t) {
     const per = 13, k = Math.floor(t / per), e = (t - k * per) / 1.1;
-    if (e < 0 || e > 1) return;
+    if (e < 0 || e > 1 || DN.star < .02) return;
     const x0 = VW * (.15 + hash(k, 1) * .7), y0 = H * (.04 + hash(k, 2) * .14), ang = .35 + hash(k, 3) * .4, len = H * (.12 + hash(k, 4) * .1);
     const hx = x0 + Math.cos(ang) * len * e, hy = y0 + Math.sin(ang) * len * e;
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createLinearGradient(hx, hy, hx - Math.cos(ang) * len * .5, hy - Math.sin(ang) * len * .5);
-    const a = Math.sin(Math.PI * e);
+    const a = Math.sin(Math.PI * e) * Math.min(1, DN.star);
     g.addColorStop(0, `rgba(255,250,235,${a})`); g.addColorStop(1, 'rgba(255,220,255,0)');
     ctx.globalAlpha = 1; ctx.strokeStyle = g; ctx.lineWidth = 1.3 * s; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - Math.cos(ang) * len * .5, hy - Math.sin(ang) * len * .5); ctx.stroke(); ctx.lineCap = 'butt';
-    glow(ctx, hx, hy, 5 * s, '255,250,235', a, 1);
+    glow(ctx, hx, hy, 5 * s, '255,250,235', a * DN.star, 1);
   }
 
   function slopeDetail(c, pr, x0, x1, rnd) {
@@ -1761,6 +1796,9 @@ precision highp float;
 uniform vec4 uGeo;   // yH, yS, yM, H
 uniform vec4 uSunV;  // sunX, sunR, s, VW
 uniform float uT;
+uniform vec4 uDN;    // mod dag, mod nat, solhøjde, horisontglød
+uniform vec4 uMoon;  // x, y, fase, synlighed
+uniform float uSunY;
 float h11(float x){ return fract(sin(x*127.1)*43758.5453); }
 float h12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -1824,6 +1862,23 @@ vec3 skyCol(vec2 q){
   c=mix(c,hi,smoothstep(.16,.42,e));
   c=mix(c,zen,smoothstep(.36,.95,e));
   c+=vec3(1.,.62,.32)*.55*exp(-sd*10.)+vec3(1.,.42,.36)*.22*exp(-sd*3.2);
+  float wd=uDN.x, wn=uDN.y;
+  if(wd>0.){
+    // dagshimmel: lys dis i horisonten, dybblå zenit, hvid glorie om solen
+    float sdd=length(vec2(dx*1.05,(uSunY-q.y)/H*1.25));
+    vec3 d=mix(vec3(.66,.79,.92), vec3(.13,.32,.68), pow(smoothstep(0.,.8,e),.75));
+    d=mix(d, vec3(.86,.87,.86), exp(-e*30.)*.65);
+    d+=vec3(1.,.95,.84)*(.42*exp(-sdd*20.)+.12*exp(-sdd*4.5));
+    d=mix(d, d*vec3(1.1,.95,.8), (1.-smoothstep(3.,22.,uDN.z))*exp(-e*7.)*.9); // lav vintersol farver horisonten
+    c=mix(c,d,wd);
+  }
+  if(wn>0.){
+    vec3 n=mix(vec3(.028,.038,.085), vec3(.004,.006,.018), smoothstep(0.,.6,e));
+    n+=vec3(.06,.045,.07)*exp(-abs(dx)*4.)*exp(-e*12.)*(1.-wn);
+    float md=length((q-uMoon.xy)/H);
+    n+=(vec3(.09,.11,.17)*exp(-md*7.)+vec3(.035,.045,.07)*exp(-md*2.2))*uMoon.w*(.3+.7*(.5-.5*cos(uMoon.z*6.28318)));
+    c=mix(c,n,wn);
+  }
   return c;
 }
 vec3 mountains(vec2 q, vec3 sky, out float m){
@@ -1848,13 +1903,16 @@ vec3 mountains(vec2 q, vec3 sky, out float m){
     float G=fbm4(q/(s*5.)+seed);
     vec3 n=normalize(vec3(-(Rx-R)*16.+dh*1.8, -(Ry-R)*16.+.1, 1.));
     float toSun=sign(sunX-q.x);
-    vec3 L=normalize(vec3(toSun*.95, .05, .38));
+    float wd=uDN.x, wn=uDN.y;
+    vec3 L=normalize(vec3(toSun*mix(.95,.6,wd), mix(.05,.55,wd), mix(.38,.6,wd)));
     float dif=clamp(dot(n,L),0.,1.);
     float face=clamp(-toSun*dh*1.6,0.,1.);
-    float lit=clamp(dif*.85+face*.45,0.,1.)*(1.-clamp(abs(q.x-sunX)/(VW*.75),0.,1.)*.45);
+    float lit=clamp(dif*.85+face*.45,0.,1.)*(1.-clamp(abs(q.x-sunX)/(VW*.75),0.,1.)*.45*(1.-wd));
     float snow=smoothstep(.46,.6,rel+(R-.45)*.45-(1.-n.z)*.55+(G-.5)*.15) * (k==0?.6:1.);
-    vec3 rockS=vec3(.13,.08,.19), rockL=vec3(.72,.36,.38);
-    vec3 snowS=vec3(.30,.28,.50), snowL=vec3(1.,.78,.74);
+    vec3 rockS=mix(mix(vec3(.13,.08,.19),vec3(.2,.21,.26),wd),vec3(.018,.02,.04),wn);
+    vec3 rockL=mix(mix(vec3(.72,.36,.38),vec3(.56,.53,.5),wd),vec3(.06,.065,.1),wn);
+    vec3 snowS=mix(mix(vec3(.30,.28,.50),vec3(.6,.68,.82),wd),vec3(.08,.1,.17),wn);
+    vec3 snowL=mix(mix(vec3(1.,.78,.74),vec3(1.,1.,.97),wd),vec3(.22,.26,.36),wn);
     vec3 c=mix(mix(rockS,rockL,lit), mix(snowS,snowL,lit), snow);
     c*= .82+.36*G;
     if(uRockOn>.5){
@@ -1866,7 +1924,7 @@ vec3 mountains(vec2 q, vec3 sky, out float m){
     }
     // kant mod himlen fanger lyset
     float rim=exp(-(q.y-top)/(1.2*s))*(.4+.8*face);
-    c+=vec3(1.,.75,.65)*rim*.6;
+    c+=vec3(1.,.75,.65)*rim*.6*(1.-.8*wd)*(1.-.85*wn);
     // dis
     vec3 hz=skyCol(vec2(q.x,yH-2.));
     float haze=(k==0 ? .6 : .2) + .5*pow(1.-rel,2.4);
@@ -1885,13 +1943,13 @@ void main(){
   float mw=mwBand(q);
   if(mw>.01){
     float st=fbm(q/(s*55.)+2.), dust=smoothstep(.42,.68,fbm(q/(s*21.)+9.));
-    c+=vec3(.55,.58,.82)*mw*(.35+st)*.13*(1.-dust*.85)*smoothstep(.26,.55,e);
+    c+=vec3(.55,.58,.82)*mw*(.35+st)*.13*(1.-dust*.85)*smoothstep(.26,.55,e)*pow(1.-uDN.x,3.)*(1.+uDN.y*1.2);
   }
   // skyer
   float d=cloudField(q);
   float vis=1.-d;
   if(d>.003){
-    vec2 ld=normalize(vec2(sunX-q.x, (yH-q.y)*2.2+1.));
+    vec2 ld=normalize(vec2(sunX-q.x, (uSunY-q.y)*2.2+1.));
     float dl=cloudField(q+ld*7.*s);
     float lit=clamp(.5+(d-dl)*2.6,0.,1.);
     float prox=exp(-abs(q.x-sunX)/(VW*.33));
@@ -1900,16 +1958,36 @@ void main(){
     float under=clamp(1.-e*3.,0.,1.);
     vec3 cc=mix(sc,lc,lit*lit*(.35+.65*prox)*(.35+.65*under));
     cc+=vec3(1.,.72,.5)*pow(lit,6.)*prox*.55*under;
+    vec3 ccD=mix(vec3(.6,.65,.74), vec3(1.02,1.01,.98), smoothstep(.15,.85,lit))*(.92+.1*prox);
+    ccD=mix(ccD, ccD*vec3(1.06,.95,.85), (1.-smoothstep(3.,22.,uDN.z))*.6);
+    cc=mix(cc,ccD,uDN.x);
+    vec3 ccN=mix(vec3(.018,.022,.045), vec3(.1,.11,.16)*(.35+.65*uMoon.w), lit*lit);
+    cc=mix(cc,ccN,uDN.y);
     c=mix(c,cc,clamp(d*1.05,0.,.96));
   }
   // solen (delvis under horisonten)
-  vec2 sc2=vec2(sunX, yH+sunR*.28);
+  vec2 sc2=vec2(sunX, uSunY);
   float sd=length(q-sc2);
-  if(sd<sunR*1.02){
+  if(uDN.z>-4. && sd<sunR*1.02){
     float limb=1.-pow(sd/sunR,2.);
     vec3 sunc=mix(vec3(1.,.55,.26), vec3(1.,.97,.86), pow(clamp(limb,0.,1.),.45));
+    sunc=mix(sunc, vec3(1.,.99,.95), uDN.x);
     c=mix(c,sunc,smoothstep(sunR*1.02,sunR*.97,sd));
     vis=0.;
+  }
+  if(uMoon.w>.01){
+    float mr=sunR*.6; vec2 mq=(q-uMoon.xy)/mr; float md=length(mq);
+    float ph=uMoon.z, k=cos(ph*6.28318), frac=.5-.5*k;
+    if(md<1.04){
+      float zx=sqrt(max(1.-mq.y*mq.y,.0001)), tm=mq.x/zx;
+      float litm=ph<.5 ? smoothstep(k-.07,k+.07,tm) : smoothstep(k-.07,k+.07,-tm);
+      float maria=smoothstep(.5,.72,fbm4(mq*1.7+8.))*.28+(vn(mq*9.)-.5)*.12;
+      vec3 mc=vec3(.95,.94,.88)*(1.-maria)*(.62+.38*sqrt(max(0.,1.-md*md)));
+      vec3 mm=mix(vec3(.03,.035,.055), mc, litm);
+      float a=smoothstep(1.02,.97,md)*uMoon.w;
+      c=mix(c,mm,a); vis*=1.-a;
+    }
+    c+=vec3(.55,.6,.75)*exp(-max(md-1.,0.)*1.8)*.1*uMoon.w*frac;
   }
   float m; c=mountains(q,c,m);
   if(m>.5) vis=0.;
@@ -1923,6 +2001,7 @@ uniform sampler2D uSea; uniform vec4 uSeaR;
 uniform sampler2D uLandN; uniform sampler2D uSeaN; uniform float uNOn;
 uniform sampler2D uUW; uniform sampler2D uEM; uniform float uUWY; uniform float uUWH;
 uniform vec4 uLp[16]; uniform vec4 uLc[16]; uniform int uNL; uniform vec3 uBoat; uniform float uMist;
+uniform sampler2D uLandD; uniform float uDayOn; uniform float uLampK;
 uniform vec2 uView; uniform float uDpr; uniform float uCam;
 uniform vec2 uO0; uniform vec2 uO2; uniform vec2 uO3;
 out vec4 o;
@@ -1983,16 +2062,16 @@ void main(){
         float tw=.7+.3*sin(uT*(1.+3.*h12(id+9.))+h*80.);
         float b=exp(-dd*dd/(.22+mag*1.2))*(.12+1.6*mag)*tw;
         vec3 tint=mix(vec3(1.,.86,.7), vec3(.75,.85,1.), h12(id+5.));
-        col+=tint*b*sk.a*smoothstep(.16,.42,e);
+        col+=tint*b*sk.a*smoothstep(.16,.42,e)*pow(1.-uDN.x,3.)*(1.+uDN.y*.5);
       }
-      col+=aurora(q0)*sk.a*.62;
+      col+=aurora(q0)*sk.a*.62*pow(1.-uDN.x,3.)*(.7+.5*uDN.y);
       // fjern landsby: lave huse i disen ved horisonten og deres vinduer
       if(q0.y>yH-6.*s && q0.x>VW*.398 && q0.x<VW*.472){
         float cw=3.2*s, id=floor(q0.x/cw), fx=fract(q0.x/cw);
         float hh=(.7+1.*h12(vec2(id,4.)))*s*step(.45,h12(vec2(id,9.)));
         float roof=hh+(.5-abs(fx-.5))*1.4*s*step(hh*.1,.3*s);
         float edgeV=smoothstep(VW*.398,VW*.41,q0.x)*(1.-smoothstep(VW*.46,VW*.472,q0.x));
-        if(yH-q0.y<roof && fx>.08 && fx<.92) col=mix(col, col*.42+vec3(.05,.025,.06), .8*edgeV);
+        if(yH-q0.y<roof && fx>.08 && fx<.92) col=mix(col, col*mix(.42,.8,uDN.x)+vec3(.05,.025,.06)*(1.-uDN.x), .8*edgeV);
       }
       for(int i=0;i<16;i++){
         if(i>=uNL) break;
@@ -2013,14 +2092,24 @@ void main(){
         vec2 lr=vec2(q2.x+gr.x*s*16.*z, yS-(q2.y-yS)-abs(gr.y)*s*10.*z);
         vec4 a=tx(uLand,uLandR,lr), b=tx(uLand,uLandR,lr+vec2(0.,-3.*s)), c3=tx(uLand,uLandR,lr+vec2(0.,-6.*s));
         vec4 Lr=(a*.45+b*.35+c3*.2);
+        if(uDayOn>.5 && uDN.x>.001){
+          vec4 ad=tx(uLandD,uLandR,lr), bd=tx(uLandD,uLandR,lr+vec2(0.,-3.*s)), cd=tx(uLandD,uLandR,lr+vec2(0.,-6.*s));
+          Lr=mix(Lr, ad*.45+bd*.35+cd*.2, min(1.,uDN.x*1.35));
+        }
+        Lr.rgb*=mix(vec3(1.),vec3(.36,.41,.6),uDN.y);
         refl=refl*(1.-Lr.a*.82)+Lr.rgb*.62;
       }
       float F=mix(.94,.5,pow(z,.75));
-      col=mix(vec3(.035,.03,.10),refl,F);
-      float colm=exp(-pow((q0.x-sunX)/(VW*(.01+.09*z)+1.),2.));
+      col=mix(mix(mix(vec3(.035,.03,.10),vec3(.04,.15,.22),uDN.x),vec3(.004,.006,.016),uDN.y),refl,F);
+      float colm=exp(-pow((q0.x-sunX)/(VW*(.01+.09*z)*(1.+1.6*uDN.x)+1.),2.))*(1.-uDN.y)*(uDN.z>-4.?1.:0.);
       float spec=pow(clamp(hc*1.3-.15,0.,1.),9.)+pow(clamp(vn(w*vec2(9.,8.)+uT*vec2(.4,-2.)),0.,1.),22.)*.7;
-      col+=vec3(1.,.82,.56)*spec*colm*(2.4-z)*1.5;
-      col+=vec3(1.,.8,.55)*.35*exp(-abs(q0.y-yH)/(1.5*s))*exp(-abs(q0.x-sunX)/(VW*.12));
+      col+=mix(vec3(1.,.82,.56),vec3(1.,.98,.92),uDN.x)*spec*colm*(2.4-z)*1.5;
+      col+=vec3(1.,.8,.55)*.35*exp(-abs(q0.y-yH)/(1.5*s))*exp(-abs(q0.x-sunX)/(VW*.12))*uDN.w;
+      // månens lysvej
+      if(uMoon.w>.01){
+        float mcol=exp(-pow((q0.x-uMoon.x)/(VW*(.004+.05*z)+1.),2.));
+        col+=vec3(.75,.8,.92)*spec*mcol*(2.4-z)*1.1*uMoon.w*(.5-.5*cos(uMoon.z*6.28318));
+      }
       // lys fra land spejles som lange, dirrende striber
       for(int i=0;i<16;i++){
         if(i>=uNL) break;
@@ -2056,29 +2145,33 @@ void main(){
         }
       }
     }
-    vec4 L=tx(uLand,uLandR,q2);
+    vec4 Ln=tx(uLand,uLandR,q2), L=Ln;
+    float wdl=min(1.,uDN.x*1.35);
+    if(uDayOn>.5 && uDN.x>.001) L=mix(Ln, tx(uLandD,uLandR,q2), wdl);
     if(L.a>.004){
-      vec2 toS=vec2(sunX-q2.x, yH-q2.y); float dS=length(toS); toS/=max(dS,1.);
+      vec2 toS=vec2(sunX-q2.x, uSunY-q2.y); float dS=length(toS); toS/=max(dS,1.);
       float a1=tx(uLand,uLandR,q2+toS*.9*s).a, a2=tx(uLand,uLandR,q2+toS*2.2*s).a;
       float edge=clamp(L.a-(a1*.55+a2*.45),0.,1.)*(.3+.7*tx(uLand,uLandR,q2-toS*2.5*s).a);
       float prox=exp(-dS/(VW*.36));
-      vec3 rimC=mix(vec3(1.,.42,.42), vec3(1.,.8,.52), prox);
+      vec3 rimC=mix(mix(vec3(1.,.42,.42), vec3(1.,.8,.52), prox), vec3(1.,.96,.88), uDN.x);
       float thin=clamp(L.a*(1.-L.a)*4.,0.,1.);
-      vec3 add=rimC*(edge*.8+thin*.06)*(.1+1.25*prox)*(1.-.5*clamp(dot(L.rgb/max(L.a,.01),vec3(.33)),0.,1.));
+      vec3 add=rimC*(edge*.8+thin*.06)*(.1+1.25*prox)*(1.-.5*clamp(dot(L.rgb/max(L.a,.01),vec3(.33)),0.,1.))*(1.-.7*uDN.x)*(1.-.85*uDN.y);
       // let dis over de højeste dele af landet
       float hz=clamp((yS-q2.y)/(yS-yH*.62),0.,1.);
       vec3 hzc=tx(uSky,uSkyR,vec2(q0.x,yH-3.)).rgb;
       vec3 Lc=L.rgb;
       if(uNOn>.5){
         vec3 nl=normalize(tx(uLandN,uLandR,q2).rgb*2.-1.);
-        vec3 Ls=normalize(vec3(sign(sunX-q2.x)*.85, .3, .45));
+        vec3 Ls=normalize(vec3(sign(sunX-q2.x)*mix(.85,.45,uDN.x), mix(.3,.75,uDN.x), .45));
         float rel=dot(nl,Ls)-Ls.z;
-        Lc*=clamp(1.+rel*(.9+1.6*prox),.45,2.);
+        Lc*=clamp(1.+rel*(.9+1.6*prox*(1.-.6*uDN.x)+.5*uDN.x),.45,2.);
         Lc+=rimC*max(rel,0.)*prox*.5*L.a;
       }
-      vec3 Lu=L.rgb/max(L.a,.01);
-      float lamp=smoothstep(.78,.97,max(Lu.r,max(Lu.g,Lu.b)))*smoothstep(.25,.5,Lu.r-Lu.b+.3*(Lu.g-.5));
-      Lc+=L.rgb*lamp*1.6;
+      Lc=mix(Lc, vec3(dot(Lc,vec3(.3,.55,.15)))*vec3(.85,.95,1.2), .55*uDN.y);
+      Lc*=mix(vec3(1.), vec3(.5,.56,.74), uDN.y);
+      vec3 Lu=Ln.rgb/max(Ln.a,.01);
+      float lamp=smoothstep(.78,.97,max(Lu.r,max(Lu.g,Lu.b)))*smoothstep(.25,.5,Lu.r-Lu.b+.3*(Lu.g-.5))*uLampK;
+      Lc+=Ln.rgb*lamp*(1.6+.6*uDN.y);
       col=col*(1.-L.a)+mix(Lc, hzc*L.a, hz*hz*.22)+add*L.a;
       // drivende tåge i lave bånd
       float b1=exp(-pow((q2.y-(yS-.045*H))/(.035*H),2.)), b2=exp(-pow((q2.y-(yS-.12*H))/(.03*H),2.))*.6;
@@ -2099,7 +2192,9 @@ void main(){
     vec3 wc=mix(top,mid,smoothstep(0.,.45,f)); wc=mix(wc,bot,smoothstep(.35,1.,f));
     float sunC=exp(-abs(sp.x-sunX)/(VW*.26));
     wc+=vec3(.32,.30,.18)*sunC*pow(1.-f,2.4)*.6;
-    float light=exp(-f*1.2);
+    float dk=mix(1.,1.75,uDN.x)*mix(1.,.28,uDN.y);
+    wc*=dk*mix(vec3(1.),vec3(.85,1.05,1.),uDN.x);
+    float light=exp(-f*1.2)*dk;
     float ca=caustic(q3/(s*95.));
     vec3 obj=S.rgb;
     vec3 lit;
@@ -2135,7 +2230,7 @@ void main(){
     float ang=atan(d.x,d.y);
     float r=vn(vec2(ang*36.,uT*.12))*.6+vn(vec2(ang*95.,uT*.2+3.))*.4;
     r=pow(r,3.2);
-    col+=vec3(.55,.78,.66)*r*exp(-dz/(.3*H))*exp(-abs(sp.x-sunX)/(VW*.42))*.6;
+    col+=vec3(.55,.78,.66)*r*exp(-dz/(.3*H))*exp(-abs(sp.x-sunX)/(VW*.42))*.6*mix(1.,1.5,uDN.x)*(1.-.85*uDN.y);
     // havsne
     vec2 gg=(sp+vec2(uT*1.5*s, -uT*7.*s))/(13.*s); vec2 gid=floor(gg); float gh=h12(gid);
     if(gh>.82){ vec2 c2=gid+.5+.35*vec2(sin(uT*.7+gh*20.),cos(uT*.6+gh*30.)); float dd=length(gg-c2)*13.; col+=vec3(.7,.9,.9)*exp(-dd*dd/(.6*s*s))*.25*(1.-f*.5); }
@@ -2144,13 +2239,13 @@ void main(){
     float ub=exp(-du/(8.*s));
     float rip=vn(vec2(sp.x/(s*8.),uT*1.4))*.6+vn(vec2(sp.x/(s*3.),uT*2.3))*.4;
     col+=texture(uEM,ouv).rgb*(1.-.3*f)*1.45;
-    col=mix(col,vec3(.36,.66,.70),ub*(.25+.35*rip));
+    col=mix(col,vec3(.36,.66,.70)*mix(1.,1.35,uDN.x)*mix(1.,.3,uDN.y),ub*(.25+.35*rip));
     col+=vec3(1.,.97,.9)*exp(-du/(1.6*s))*.5;
   }
   // blomstring om solen spreder sig over alt
-  vec2 sv=(sp-vec2(sunX,yH))/H;
+  vec2 sv=(sp-vec2(sunX,uSunY))/H;
   float sdist=length(sv*vec2(.8,1.4));
-  col+=vec3(1.,.66,.4)*(.28*exp(-sdist*22.)+.08*exp(-sdist*5.));
+  col+=mix(vec3(1.,.66,.4),vec3(1.,.96,.88),uDN.x)*(.28*exp(-sdist*22.)+.08*exp(-sdist*5.))*(1.-.55*uDN.x)*(1.-uDN.y)*(uDN.z>-5.?1.:0.);
   o=vec4(col,1.);
 }`;
 
@@ -2239,6 +2334,7 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; }
   function setGeo(p) {
     gl.uniform4f(U(p, 'uGeo'), yH, yS, yM, H); gl.uniform4f(U(p, 'uSunV'), sunX, sunR, s, VW);
+    gl.uniform4f(U(p, 'uDN'), DN.wd, DN.wn, DN.el, DN.hor); gl.uniform4f(U(p, 'uMoon'), ...DN.moon); gl.uniform1f(U(p, 'uSunY'), DN.sunY);
   }
   function glResize() {
     if (!gl) return;
@@ -2252,7 +2348,33 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
   function glBuild() {
     if (!gl) return;
     glResize();
-    // himmel + bjerge én gang ind i en tekstur
+    glSky();
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    for (const [key, l] of [['land', L.land], ['sea', L.sea]]) {
+      const old = key === 'land' ? texLand : texSea; if (old) gl.deleteTexture(old);
+      const t2 = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
+      RECT[key] = [l.x0 - l.m, l.y0 - l.m, l.cv.width / ldpr, l.cv.height / ldpr];
+      if (key === 'land') texLand = t2; else texSea = t2;
+    }
+    glUploadDay();
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const [key, l] of [['landN', L.landN], ['seaN', L.seaN]]) {
+      if (texN[key]) { gl.deleteTexture(texN[key]); texN[key] = null; }
+      if (!l || l.cv.width !== (key === 'landN' ? L.land : L.sea).cv.width) continue;
+      texN[key] = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
+    }
+  }
+  let texLandD = null;
+  function glUploadDay() {
+    if (texLandD) { gl.deleteTexture(texLandD); texLandD = null; }
+    if (!L.landDay || L.landDay.cv.width !== L.land.cv.width) return;
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    texLandD = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, L.landDay.cv);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+  function glSky() {
+    if (!gl || !progSky) return;
+    // himmel + bjerge ind i en tekstur (genbygges når døgnet har flyttet sig)
     const m = 40 * s, sq = Math.min(dpr, 1.5);
     RECT.sky = [-m, -m, VW + 2 * m, yH + m + 2];
     const tw = Math.min(4096, Math.ceil(RECT.sky[2] * sq)), th = Math.min(4096, Math.ceil(RECT.sky[3] * sq));
@@ -2273,20 +2395,6 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     setGeo(progSky); gl.uniform4f(U(progSky, 'uR'), ...RECT.sky); gl.uniform2f(U(progSky, 'uTex'), tw, th); gl.uniform1f(U(progSky, 'uT'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    // land og havbund fra canvas
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    for (const [key, l] of [['land', L.land], ['sea', L.sea]]) {
-      const old = key === 'land' ? texLand : texSea; if (old) gl.deleteTexture(old);
-      const t2 = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
-      RECT[key] = [l.x0 - l.m, l.y0 - l.m, l.cv.width / ldpr, l.cv.height / ldpr];
-      if (key === 'land') texLand = t2; else texSea = t2;
-    }
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    for (const [key, l] of [['landN', L.landN], ['seaN', L.seaN]]) {
-      if (texN[key]) { gl.deleteTexture(texN[key]); texN[key] = null; }
-      if (!l || l.cv.width !== (key === 'landN' ? L.land : L.sea).cv.width) continue;
-      texN[key] = mkTex(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, l.cv);
-    }
   }
   // Lys, der spejles i vandet: [x, y, vandlinje, styrke, r, g, b, lag (0 = land, 1 = fjern kyst)]
   const LP = new Float32Array(64), LC = new Float32Array(64);
@@ -2299,8 +2407,8 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
       const on = hash(k, Math.floor(lastT / 9 + hash(k, 5) * 9)) > .25 ? 1 : 0;
       if (on) a.push([x, y, yH + .6 * s, .55 + .3 * hash(k, 2), 1, .78 + .1 * hash(k, 3), .45, 1]);
     }
-    const n = Math.min(16, a.length);
-    for (let i = 0; i < n; i++) { const v = a[i]; LP.set([v[0], v[1], v[2], v[3]], i * 4); LC.set([v[4], v[5], v[6], v[7]], i * 4); }
+    const n = DN.lamp < .02 ? 0 : Math.min(16, a.length);
+    for (let i = 0; i < n; i++) { const v = a[i]; LP.set([v[0], v[1], v[2], v[3] * DN.lamp], i * 4); LC.set([v[4], v[5], v[6], v[7]], i * 4); }
     return n;
   }
   function glFrame(t, o0, o2, o3) {
@@ -2315,7 +2423,9 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     gl.useProgram(progMain);
     gl.uniform1i(U(progMain, 'uUW'), 5); gl.uniform1i(U(progMain, 'uEM'), 6);
     gl.uniform1i(U(progMain, 'uNL'), lightList()); gl.uniform4fv(U(progMain, 'uLp[0]'), LP); gl.uniform4fv(U(progMain, 'uLc[0]'), LC);
-    gl.uniform1f(U(progMain, 'uMist'), 1);
+    gl.uniform1f(U(progMain, 'uMist'), DN.mist); gl.uniform1f(U(progMain, 'uLampK'), DN.lamp);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, texLandD || texLand); gl.uniform1i(U(progMain, 'uLandD'), 7);
+    gl.uniform1f(U(progMain, 'uDayOn'), texLandD ? 1 : 0);
     gl.uniform3f(U(progMain, 'uBoat'), G.boat ? G.boat.x : 0, G.boat ? G.boat.y : 0, G.boat ? 1 : 0);
     gl.uniform1f(U(progMain, 'uUWY'), UWY); gl.uniform1f(U(progMain, 'uUWH'), uwCv.height / uwK);
     setGeo(progMain); gl.uniform1f(U(progMain, 'uT'), t);
@@ -2380,6 +2490,67 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
         t[k] = v; return true;
       }
     });
+  }
+  // Dagspas: samme tegning, men natpalettens lilla/blå toner lægges om til dagsfarver efter tone og mætning
+  let DAY = false;
+  function rgb2hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const sat = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, sat, l];
+  }
+  function hsl2rgb(h, sa, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    const q = l < .5 ? l * (1 + sa) : l + sa - l * sa, p = 2 * l - q;
+    const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(clamp(v, 0, 1) * 255));
+  }
+  function dayMap(r, g, b) {
+    const [h, sa, l] = rgb2hsl(r, g, b);
+    if (sa > .6 && l > .55 && h >= 15 && h <= 62) return null;           // lampelys
+    if (sa > .42 && l > .27) return [r, g, b];                             // klare egenfarver: flag, dør, bane
+    if (l > .66) return [r, g, b];                                         // sand, kalk, sne
+    let nh, ns, nl = Math.min(.8, .07 + l * 1.75);
+    if (h >= 195 || h < 12) {                                              // natpalettens lilla/blå
+      if (sa >= .3) { nh = clamp(96 + (h - 268) * .3, 72, 128); ns = .26 + .14 * clamp((l - .05) * 4, 0, 1); nl = Math.min(.62, .09 + l * 1.45); }
+      else { nh = 30 + (h >= 195 ? (h - 300) * .12 : h * .4); ns = sa * .5 + .05; nl = Math.min(.7, .1 + l * 1.6); }
+    } else if (h < 72) { nh = h; ns = Math.max(sa, .2) * .8; }
+    else { nh = h; ns = Math.max(sa, .28); }
+    return hsl2rgb(nh, ns, nl);
+  }
+  function dayCol(v) {
+    if (typeof v !== 'string') return v;
+    let r, g, b, a = 1, m;
+    if ((m = /^#([0-9a-f]{6})$/i.exec(v))) { const n = parseInt(m[1], 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+    else if ((m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v))) { r = +m[1]; g = +m[2]; b = +m[3]; a = m[4] !== undefined ? +m[4] : 1; }
+    else return v;
+    const o = dayMap(r, g, b);
+    if (!o) return `rgba(62,70,80,${a * .9})`;                             // slukket rude
+    return `rgba(${o[0]},${o[1]},${o[2]},${a})`;
+  }
+  function dayRGB(rgb) {
+    const [r, g, b] = rgb.split(',').map(Number), o = dayMap(r, g, b);
+    return o ? o.join(',') : null;
+  }
+  function dayCtx(g) {
+    const wrapG = gr => { const add = gr.addColorStop.bind(gr); gr.addColorStop = (o, c) => add(o, dayCol(c)); return gr; };
+    return new Proxy(g, {
+      get(t, k) {
+        if (k === '__raw') return t;
+        if (k === 'createLinearGradient' || k === 'createRadialGradient') return (...a) => wrapG(t[k](...a));
+        const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+      },
+      set(t, k, v) { if (k === 'fillStyle' || k === 'strokeStyle') v = dayCol(v); t[k] = v; return true; }
+    });
+  }
+  function buildDay() {
+    const keep = L.land, t0 = performance.now();
+    DAY = true;
+    try { buildLand(); L.landDay = L.land; }
+    finally { DAY = false; L.land = keep; }
+    if (Q.has('bench')) console.log('DAY ms', (performance.now() - t0).toFixed(0));
   }
   function buildMat() {
     const keep = { land: L.land, sea: L.sea };
@@ -2751,6 +2922,10 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     if (!W) return;
     const t = benchT !== null ? benchT : FREEZE ? (FIX || 0) : (now - t0) / 1000 + (FIX !== null ? FIX : reduceMQ.matches ? 33.6 : 0);
     lastT = t;
+    if (now - DN.at > 5000) {
+      DN.at = now;
+      if (dayState() && gl) { if (DN.wd > .001 && !L.landDay) { buildDay(); glUploadDay(); } glSky(); }
+    }
     // Kamera: på smalle skærme glider panoramaet langsomt fra side til side
     const range = Math.max(0, VW - W);
     if (range > 0) {
@@ -2818,7 +2993,7 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
 
   if (!initGL()) { const sc = document.createElement('script'); sc.src = '/ruten-klassisk.js'; document.body.appendChild(sc); return; }
   layout();
-  loadTex().then(() => { if (!Object.keys(TEX).length) return; buildLand(); buildSea(); if (TEX.sten_n) buildMat(); glBuild(); if (!running) requestAnimationFrame(frame); });
+  loadTex().then(() => { if (!Object.keys(TEX).length) return; buildLand(); buildSea(); if (TEX.sten_n) buildMat(); L.landDay = null; if (DN.wd > .001) buildDay(); glBuild(); if (!running) requestAnimationFrame(frame); });
   if (Q.has('bench')) { const a = performance.now(); for (let i = 0; i < 120; i++) { frameAt(10 + i / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } console.log('BENCH ms/billede', ((performance.now() - a) / 120).toFixed(2), 'W', W, 'H', H, 'VW', VW | 0, 'dpr', dpr, 'ldpr', ldpr.toFixed(2)); }
   window.addEventListener('resize', resize);
   new ResizeObserver(resize).observe(cv);
