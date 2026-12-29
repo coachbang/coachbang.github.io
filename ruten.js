@@ -98,7 +98,7 @@
   }
   function dayState() {
     const c = cphNow();
-    const hrs = Q.has('hour') ? parseFloat(Q.get('hour')) : c.hrs;
+    const hrs = Q.has('hour') ? parseFloat(Q.get('hour')) : timelapse ? (timelapse.h0 + 24 * smooth(clamp((lastT - timelapse.t) / 9, 0, 1))) % 24 : c.hrs;
     const doy = Q.has('doy') ? +Q.get('doy') : c.doy;
     const R = Math.PI / 180, dec = 23.44 * Math.sin(TAU * (284 + doy) / 365) * R, lat = 55.68 * R;
     const ha = (hrs - c.off + 12.57 / 15 - 12) * 15 * R;
@@ -1149,6 +1149,7 @@
     // Pladespilleren for enden af broen (MusikSpillet) med snurrende vinyl og tonearm
     if (!G.deck) return;
     const [x, y] = G.deck, u = s;
+    say('musik', x, y - 6 * s, 14);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = hexMix(hexMix('#4a2a1a', '#8a5a34', DN.wd), '#241810', DN.wn); ctx.fillRect(x - 5.5 * u, y - 3 * u, 11 * u, 3 * u);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x - 5.5 * u, y - .8 * u, 11 * u, .8 * u);
@@ -1190,39 +1191,187 @@
     ctx.lineCap = 'butt';
   }
 
-  function eagle(t) {
-    // Havørnen kredser i termikken – set nedefra, med hvid hale og "fingre" i vingespidserne
-    const cx = VW * (.5 + .32 * Math.sin(t * .011)), cy = H * .3, R = H * .085, a = t * .22;
-    const x = cx + Math.cos(a) * R * 1.9, y = cy + Math.sin(a) * R * .45;
-    const rot = Math.atan2(Math.cos(a), -Math.sin(a)) + Math.PI / 2;
-    const flapping = fract(t / 9) < .2, flap = flapping ? Math.sin(t * 7) : 0;
-    const u = s * 1.1;
-    ctx.save(); ctx.translate(x, y); ctx.scale(u, u * .62); ctx.rotate(rot);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = .95;
-    const span = 34 * (1 - .18 * Math.abs(flap)), bend = flap * 4;
-    ctx.fillStyle = '#170d20';
-    for (const sd of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(sd * 3, -3);
-      ctx.quadraticCurveTo(sd * 12, -6 - bend, sd * 21, -5.5 - bend);
-      ctx.lineTo(sd * span * .82, -4 - bend * 1.4);
-      for (let k = 0; k < 6; k++) { // primærfjer
-        const fx = sd * (span * .82 + k * span * .036), fy = -4 + k * 1.9 - bend * 1.4;
-        ctx.lineTo(sd * (span + 1.5 - Math.abs(k - 2) * .8), fy + .6); ctx.lineTo(fx, fy + 1.6);
-      }
-      ctx.quadraticCurveTo(sd * 18, 9, sd * 3, 5);
-      ctx.closePath(); ctx.fill();
+  // ---------- Fjerboldballonen: Coach Bang svæver over det hele ----------
+  function balloon(t) {
+    const u = s * 1.45, x = VW * (.5 + .31 * Math.sin(t * .012 + 1.2)), y = H * (.3 + .012 * Math.sin(t * .4)) + Math.sin(t * .9) * 1.5 * s;
+    const sway = Math.sin(t * .5) * .035, nk = 1 - DN.wd, wn = DN.wn;
+    const lx = Math.sign(sunX - x) || 1; // solsiden
+    const burn = fract(t / 7.5) < .22 ? Math.sin(fract(t / 7.5) / .22 * Math.PI) : 0;
+    G.balloon = [x, y];
+    ctx.save(); ctx.translate(x, y); ctx.rotate(sway); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    // banner der blafrer bag kurven
+    const dir = Math.cos(t * .012 + 1.2) >= 0 ? -1 : 1, bw = 60, bh = 9, by0 = 19;
+    ctx.strokeStyle = hexMix('#6a5a48', '#2a2434', nk); ctx.lineWidth = .35 * u;
+    ctx.beginPath(); ctx.moveTo(0, 14 * u); ctx.quadraticCurveTo(dir * 5 * u, (by0 - 1) * u, dir * 8 * u, (by0 + Math.sin(t * 3) * .6) * u); ctx.stroke();
+    const wave = q => Math.sin(t * 3.2 - q * 5) * 1.6 * q;
+    ctx.beginPath();
+    for (let i = 0; i <= 20; i++) { const q = i / 20; ctx.lineTo(dir * (8 + q * bw) * u, (by0 + wave(q) - bh / 2) * u); }
+    for (let i = 20; i >= 0; i--) { const q = i / 20; ctx.lineTo(dir * (8 + q * bw) * u, (by0 + wave(q) + bh / 2) * u); }
+    ctx.closePath(); ctx.fillStyle = hexMix('#c8102e', '#4a1426', nk * .8); ctx.fill();
+    ctx.fillStyle = hexMix('#ffffff', '#b8b0c8', nk * .7); ctx.font = `800 ${5.6 * u}px "Avenir Next", system-ui, sans-serif`; ctx.textAlign = 'center';
+    const txt = 'COACH BANG · TRÆNER';
+    for (let i = 0; i < txt.length; i++) { const q = (i + .5) / txt.length * .92 + .04; const cx = dir * (8 + q * bw) * u; ctx.fillText(dir < 0 ? txt[txt.length - 1 - i] : txt[i], cx, (by0 + wave(q) + 2) * u); }
+    // reb mellem skørt og kurv + brænder
+    ctx.strokeStyle = hexMix('#5a4a3a', '#221c28', nk); ctx.lineWidth = .3 * u;
+    for (const sx of [-1, -.35, .35, 1]) { ctx.beginPath(); ctx.moveTo(sx * 6.5 * u, -9 * u); ctx.lineTo(sx * 7.6 * u, 3 * u); ctx.stroke(); }
+    ctx.fillStyle = '#3a3a44'; ctx.fillRect(-2.2 * u, -7.6 * u, 4.4 * u, 2.2 * u);
+    if (burn > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, 0, -9 * u, 9 * u, '255,170,60', .8 * burn);
+      ctx.fillStyle = `rgba(255,220,140,${.9 * burn})`; ctx.beginPath(); ctx.moveTo(-1.4 * u, -7.6 * u); ctx.quadraticCurveTo(0, -16 * u * burn - 8 * u, 1.4 * u, -7.6 * u); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.beginPath(); ctx.ellipse(0, 0, 3.4, 10, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#efe6d6';
-    ctx.beginPath(); ctx.moveTo(-2.6, 8); ctx.lineTo(-4.6, 16.5); ctx.quadraticCurveTo(0, 18.5, 4.6, 16.5); ctx.lineTo(2.6, 8); ctx.fill();
-    ctx.fillStyle = '#d9c9a8'; ctx.beginPath(); ctx.arc(0, -11, 2.7, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e8b04a'; ctx.beginPath(); ctx.moveTo(-1, -13.2); ctx.lineTo(0, -16); ctx.lineTo(1, -13.2); ctx.fill();
-    // Sollys gennem vingekanterne
-    ctx.strokeStyle = 'rgba(255,190,140,.55)'; ctx.lineWidth = .8;
-    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * 3, -3); ctx.quadraticCurveTo(sd * 12, -6 - bend, sd * 21, -5.5 - bend); ctx.lineTo(sd * span * .82, -4 - bend * 1.4); ctx.stroke(); }
+    // skørtet af fjer (ballonhylstret)
+    const top = -44, rim = 25, bot = -10, brad = 6.8, N = 16, spin = t * .03;
+    const shade = (k) => { const g = ctx.createLinearGradient(-rim * u * lx, 0, rim * u * lx, 0); g.addColorStop(0, hexMix(hexMix('#d8d2c6', '#ffffff', k), '#3a3654', nk * .85)); g.addColorStop(.55, hexMix('#fbf8f0', '#5a5678', nk * .8)); g.addColorStop(1, hexMix('#9a958c', '#1c1a2c', nk * .9)); return g; };
+    ctx.fillStyle = shade(0);
+    ctx.beginPath(); ctx.moveTo(-rim * u, top * u); ctx.quadraticCurveTo(-rim * .78 * u, -24 * u, -brad * u, bot * u); ctx.lineTo(brad * u, bot * u); ctx.quadraticCurveTo(rim * .78 * u, -24 * u, rim * u, top * u);
+    // takkede fjerspidser foroven
+    for (let k = N / 2; k >= 0; k--) {
+      const a = Math.PI * (k / (N / 2)), xx = -Math.cos(a) * rim, yy = top + Math.sin(a) * 3.2;
+      const a2 = Math.PI * ((k - .5) / (N / 2)); if (k > 0) ctx.quadraticCurveTo(-Math.cos(a2) * rim * 1.04 * u, (top - 5 + Math.sin(a2) * 3.2) * u, xx * u, yy * u);
+    }
+    ctx.closePath(); ctx.fill();
+    // fjerenes skafter og kanter
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * TAU + spin, sn = Math.sin(a), cs = Math.cos(a); if (cs < .05) continue;
+      ctx.strokeStyle = hexMix('#8a847a', '#141224', nk); ctx.globalAlpha = .35 + .5 * cs; ctx.lineWidth = .35 * u;
+      ctx.beginPath(); ctx.moveTo(sn * rim * u, (top + cs * 3) * u); ctx.quadraticCurveTo(sn * rim * .78 * u, -24 * u, sn * brad * u, bot * u); ctx.stroke();
+      const a3 = a + Math.PI / N, s3 = Math.sin(a3); if (Math.cos(a3) > .05) {
+        ctx.strokeStyle = hexMix('#e8e2d6', '#3a3654', nk); ctx.lineWidth = .7 * u; ctx.globalAlpha = .7 * Math.cos(a3);
+        ctx.beginPath(); ctx.moveTo(s3 * rim * .97 * u, (top - 2) * u); ctx.quadraticCurveTo(s3 * rim * .76 * u, -24 * u, s3 * brad * u, bot * u); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // røde bindinger (klubfarven) om skørtets talje
+    ctx.strokeStyle = hexMix('#c8102e', '#3a0e1e', nk * .8); ctx.lineWidth = 1.1 * u;
+    for (const yy of [-15, -12.4]) { const w2 = brad + (yy - bot) / (top - bot) * (rim - brad) * .5; ctx.beginPath(); ctx.ellipse(0, yy * u, w2 * u, 1.4 * u, 0, 0, Math.PI); ctx.stroke(); }
+    // brænderens glød inde i hylstret om natten
+    if (burn > 0 || wn > 0) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, 0, -22 * u, 26 * u, '255,150,60', (.08 + .5 * burn) * (.25 + .75 * nk)); ctx.globalCompositeOperation = 'source-over'; }
+    // korken er kurven – og Coach Bang står i den
+    const cy0 = 3 * u;
+    ctx.save(); ctx.translate(0, cy0);
+    // træneren: rød jakke, kasket, fløjte, ketsjer der vinker
+    const wv = Math.sin(t * 2.2);
+    ctx.fillStyle = hexMix('#c8102e', '#3a0e1e', nk * .85); rrect(-3.2 * u, -7.5 * u, 6.4 * u, 8 * u, 2 * u); ctx.fill();
+    ctx.fillStyle = hexMix('#e8b89a', '#5a4a58', nk * .85); ctx.beginPath(); ctx.arc(0, -10 * u, 2.6 * u, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#141420'; ctx.beginPath(); ctx.ellipse(.2 * u, -11.4 * u, 2.8 * u, 1.7 * u, 0, Math.PI, TAU); ctx.fill(); ctx.fillRect(.2 * u, -11.6 * u, 3.6 * u, .8 * u);
+    ctx.strokeStyle = '#e8e0c0'; ctx.lineWidth = .3 * u; ctx.beginPath(); ctx.moveTo(-1.6 * u, -7.6 * u); ctx.lineTo(0, -4.8 * u); ctx.lineTo(1.6 * u, -7.6 * u); ctx.stroke();
+    ctx.fillStyle = '#d8d8e0'; ctx.fillRect(-.5 * u, -5.2 * u, 1.3 * u, .9 * u); // fløjte
+    const ax = 3 * u, ay = -6.5 * u, ang = -2.4 + wv * .35;
+    ctx.strokeStyle = hexMix('#c8102e', '#3a0e1e', nk * .85); ctx.lineWidth = 1.5 * u; ctx.lineCap = 'round';
+    const ex = ax + Math.sin(ang) * -4 * u, ey = ay + Math.cos(ang) * 4 * u; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#2a2a30'; ctx.lineWidth = .45 * u; const rx = ex + Math.sin(ang) * -4 * u, ry = ey + Math.cos(ang) * 4 * u; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(rx, ry); ctx.stroke();
+    ctx.strokeStyle = hexMix('#f0f0f0', '#8a8aa0', nk); ctx.lineWidth = .4 * u; ctx.beginPath(); ctx.ellipse(rx + Math.sin(ang) * -2 * u, ry + Math.cos(ang) * 2 * u, 1.5 * u, 2.2 * u, -ang + Math.PI, 0, TAU); ctx.stroke();
+    ctx.lineCap = 'butt';
+    // korken: kuppel med læderbånd
+    const cg = ctx.createLinearGradient(-8 * u * lx, 0, 8 * u * lx, 0);
+    cg.addColorStop(0, hexMix('#f2ead8', '#4a4458', nk * .85)); cg.addColorStop(1, hexMix('#a89a80', '#1c1826', nk * .9));
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-8 * u, 0); ctx.lineTo(8 * u, 0); ctx.ellipse(0, 0, 8 * u, 11 * u, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = hexMix('#c8102e', '#3a0e1e', nk * .8); ctx.fillRect(-8 * u, .2 * u, 16 * u, 2.2 * u);
+    ctx.fillStyle = hexMix('#ffffff', '#8a8aa0', nk); ctx.font = `800 ${1.9 * u}px "Avenir Next", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('NIF', 0, 2 * u);
     ctx.restore();
+    ctx.restore();
+    say('ballon', x, y - 9 * s, 34);
   }
+
+  // ---------- Udråb og easter eggs ----------
+  const SAYS = {
+    coach: ['Split-step!', 'Bøj knæene!', 'Én til – højere!', 'Fødderne først!', 'Sidste bold… måske.', 'Hvem har taget min fløjte?'],
+    spiller: ['Puha!', 'Hvor mange er der tilbage?!', 'Er det pause snart?', 'Den var ude!'],
+    ballon: ['Husk opvarmningen!', 'Jeg kan se jeres fodarbejde herfra!', 'Træning kl. 19 – kom til tiden!', 'Hvem har lånt min ketsjer?'],
+    gry: ['Kom så, Hundebanden!', 'Følg efter mig!', 'Jeg bestemmer i dag!'],
+    hund: ['Vov! Er der pølser?', 'Vov vov!', 'Jeg så et egern!'],
+    slange: ['Ssssnart fremme?', 'Vent på mig-sss!'],
+    laust: ['Ikke forbi mig!', 'Mor! Der er emojis i haven!', 'Byg flere tårne!'],
+    monster: ['Grrr!', 'Vi vil ind i huset!', 'Er vi der snart?', 'Hvem har sat tårne op her?!'],
+    'taarn:sej': ['For nemt.'], 'taarn:frys': ['Chill, mand.'], 'taarn:rig': ['Ka-ching!'], 'taarn:bang': ['BOOM!'],
+    'taarn:kvalm': ['Undskyld, det var mig.'], 'taarn:hed': ['Er det varmt herinde?'], 'taarn:skor': ['Wiiiiii!'],
+    ubaad: ['Hvem har ubåd 4?', 'Jeg melder mit kort!', 'Ilt på 20 %…', 'Mission klaret!'],
+    musik: ['1987 – helt sikkert!', 'Det er da 90’erne!', 'Gæt årstallet!', 'Skru op!'],
+    kurs: ['Bzz-bzz… til venstre!', 'Uret siger nord. Maven siger frokost.', 'Er vi gået forkert?'],
+    havtaske: ['Lys? Jeg ER lyset.', 'Kom lidt nærmere…'],
+    dennis: ['Rawr!', 'Undskyld… jeg nøs.']
+  };
+  const POOL = ['coach', 'coach', 'ballon', 'ballon', 'spiller', 'gry', 'hund', 'slange', 'laust', 'monster', 'monster', 'taarn:sej', 'taarn:rig', 'taarn:frys', 'taarn:kvalm', 'taarn:bang', 'ubaad', 'ubaad', 'musik', 'kurs', 'havtaske', 'dennis', 'dennis', 'dennis'];
+  // Easter eggs: tryk på dem, der taler
+  const EGG = {
+    ballon: ['Godt slået! 🏸', '🏸', 10], coach: ['FLØJT! 20 armbøjninger!', '📣', 4], spiller: ['Hov, ikke kilde!', '💦', 6],
+    gry: ['Hundebanden – saml jer!', '💖', 8], hund: ['VOV VOV!', '🦴', 5], slange: ['Sssssjovt!', '🐍', 3], laust: ['Laust redder dagen!', '⭐', 7],
+    monster: ['Av! Okay, okay…', '💨', 6], ubaad: ['Opgave klaret!', '🏆', 6], musik: ['♪ Årets hit!', '🎵', 9], kurs: ['Bzz! Bzz! Du gik forkert.', '🧭', 4],
+    havtaske: ['BØH!', '✨', 10], dennis: ['RAWR!', '🔥', 9], sol: ['Tidsrejse – et helt døgn!', '⏩', 3], maane: ['Godnat… og godmorgen!', '🌙', 3],
+    'taarn:sej': ['Det var ingenting.', '😎', 8], 'taarn:bang': ['KA-BOOM!', '🤯', 8], 'taarn:frys': ['Brrr!', '❄️', 9], 'taarn:kvalm': ['Bvadr!', '🤢', 6],
+    'taarn:hed': ['Hedebølge!', '🔥', 8], 'taarn:rig': ['Ka-ching ×10!', '💰', 10], 'taarn:skor': ['Nu drejer det!', '😵‍💫', 7]
+  };
+  let sayHere = {}, hitList = [], forced = null, eggs = [], timelapse = null;
+  function say(key, x, y, r = 14) {
+    const m = ctx.getTransform(); let k = dprQ, oy = 0;
+    if (ctx === uwC) { k = uwK; oy = UWY; } else if (ctx === emC) { k = uwK * emCv.width / uwCv.width; oy = UWY; }
+    const p = [(m.a * x + m.c * y + m.e) / k, (m.b * x + m.d * y + m.f) / k + oy, r * s];
+    if (!sayHere[key]) sayHere[key] = p;
+    hitList.push([key, p]);
+  }
+  function bubble(p, txt, e, dur, below) {
+    const pop = e < .28 ? 1 + 2.4 * Math.pow(1 - e / .28, 2) * Math.sin(e / .28 * Math.PI) * .25 - (1 - e / .28) * .6 : 1;
+    const a = clamp(e / .12, 0, 1) * clamp((dur - e) / .35, 0, 1); if (a <= 0) return;
+    ctx.font = '650 13px "Avenir Next", system-ui, sans-serif';
+    const w = ctx.measureText(txt).width + 18, h = 24;
+    let bx = clamp(p[0], w / 2 + 6, W - w / 2 - 6), by = p[1] - 14 - h;
+    if (below || by < 4) by = p[1] + 14;
+    const up = by < p[1];
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(bx, by + h / 2); ctx.scale(pop, pop); ctx.translate(-bx, -(by + h / 2));
+    ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = 'rgba(255,253,246,.96)';
+    rrect(bx - w / 2, by, w, h, 12); ctx.fill();
+    const tx = clamp(p[0], bx - w / 2 + 12, bx + w / 2 - 12);
+    ctx.beginPath(); if (up) { ctx.moveTo(tx - 5, by + h - 1); ctx.lineTo(tx + (p[0] - tx) * .5, by + h + 7); ctx.lineTo(tx + 5, by + h - 1); }
+    else { ctx.moveTo(tx - 5, by + 1); ctx.lineTo(tx + (p[0] - tx) * .5, by - 7); ctx.lineTo(tx + 5, by + 1); } ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = '#2a1d30'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx, by + h / 2 + .5);
+    ctx.textBaseline = 'alphabetic'; ctx.restore();
+  }
+  function speech(t) {
+    ctx.setTransform(dprQ, 0, 0, dprQ, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    // effekter fra easter eggs
+    eggs = eggs.filter(g => t - g.t < 3.2);
+    for (const g of eggs) {
+      const e = t - g.t, [ch, n] = [EGG[g.key][1], EGG[g.key][2]];
+      for (let j = 0; j < n; j++) {
+        const a = -Math.PI / 2 + (hash(j, g.seed) - .5) * 2.6, v = (50 + 90 * hash(j, g.seed + 1)) * s;
+        const x = g.x + Math.cos(a) * v * e, y = g.y + Math.sin(a) * v * e + 60 * s * e * e;
+        const al = clamp(1 - (e - 1.6) / 1.4, 0, 1) * clamp(e * 6, 0, 1); if (al <= 0) continue;
+        ctx.globalAlpha = al; emoji(ch, x, y, (7 + 3 * hash(j, g.seed + 2)) * s, { rot: (hash(j, 5) - .5) * e * 3, a: al });
+      }
+      ctx.globalAlpha = 1;
+    }
+    const shown = [];
+    if (forced && t - forced.t < 3 && sayHere[forced.key]) shown.push([sayHere[forced.key], forced.line, t - forced.t, 3]);
+    else if (forced && forced.p && t - forced.t < 3) shown.push([forced.p, forced.line, t - forced.t, 3]);
+    for (const [st, per, off] of [[0, 6.5, 0], [1, 6.5, 3.2]]) {
+      const slot = Math.floor((t - off) / per), e = t - off - slot * per; if (e > 3.6) continue;
+      const key = POOL[Math.floor(hash(slot, 71 + st) * POOL.length)];
+      if (!sayHere[key] || (forced && forced.key === key && t - forced.t < 3)) continue;
+      const L2 = SAYS[key]; shown.push([sayHere[key], L2[Math.floor(hash(slot, 75 + st) * L2.length)], e, 3.6]);
+    }
+    const ti = document.querySelector('.titel'), cr = cv.getBoundingClientRect(), tr = ti ? ti.getBoundingClientRect() : null;
+    const inTitle = p => tr && p[1] - 40 < tr.bottom - cr.top + 4 && Math.abs(p[0] - (tr.left + tr.right) / 2 + cr.left) < 200;
+    for (const [p, line, e, dur] of shown) {
+      if (p[0] < -4 || p[0] > W + 4 || p[1] < 0 || p[1] > H) continue; // taleren er uden for billedet
+      if (dur > 3.2 && inTitle(p)) continue;
+      bubble(p, line, e, dur, inTitle(p));
+    }
+  }
+  function eggAt(sx, sy, t) {
+    let best = null, bd = 1e9;
+    for (const [key, p] of hitList) { const d = Math.hypot(p[0] - sx, p[1] - sy); if (d < Math.max(p[2], 12) && d < bd && EGG[key]) { bd = d; best = [key, p]; } }
+    if (!best) return false;
+    const [key, p] = best;
+    forced = { key, line: EGG[key][0], t, p };
+    eggs.push({ key, t, x: p[0], y: p[1], seed: 90 + Math.floor(t * 10) % 50 });
+    if ((key === 'sol' || key === 'maane') && !Q.has('hour')) timelapse = { t, h0: cphNow().hrs };
+    return true;
+  }
+
 
   function comet(t, P0, P1, P2, start, dur) {
     const k = (t - start) / dur; if (k < 0 || k > 1.25) return;
@@ -1453,6 +1602,7 @@
       let aura = null;
       if (T.k === 'frys') aura = '150,220,255'; else if (T.k === 'hed') aura = '255,140,60'; else if (T.k === 'kvalm') aura = '140,230,90'; else if (T.k === 'skor') aura = '190,140,255'; else if (T.k === 'rig') aura = '255,215,90';
       emoji(T.ch, tx, ty + bob, er, { aura: aura || '255,230,180', auraA: .12 + .3 * DN.wn });
+      say('taarn:' + T.k, tx, ty + bob - er, 11);
       ctx.globalCompositeOperation = 'lighter';
       if (T.k === 'sej' && fract(t * .23 + i * .3) < .08) { const e = fract(t * .23 + i * .3) / .08; glow(ctx, tx - 2.6 * s, ty - 1.4 * s + bob, (2 + 4 * Math.sin(Math.PI * e)) * s, '255,255,255', .9, 1); }
       if (T.k === 'frys') for (let j = 0; j < 5; j++) { const a = t * .8 + j * 1.26, rr = 10 * s; glow(ctx, tx + Math.cos(a) * rr, ty + Math.sin(a) * rr * .45 + bob, 1.6 * s, '220,245,255', .7, 1); }
@@ -1473,6 +1623,7 @@
       if (dizzy) rot += Math.sin(t * 9 + m.k) * .35;
       const yy = y - r - hop * (frozen ? .3 : 1) - (m.ch === '👻' ? 4 * s + Math.sin(t * 2 + m.k) * 2 * s : 0);
       emoji(m.ch, x, yy, r, { ground: y + .5 * s, rot, a, aura: aura || (DN.wn > .3 ? '255,190,120' : null), auraA: .18, round: m.ch !== '💩' && m.ch !== '👻' && m.ch !== '📧' && m.ch !== '🤡', flip: G.house.x < x });
+      say('monster', x, yy - r, 10);
       ctx.globalCompositeOperation = 'lighter';
       if (frozen) { glow(ctx, x, yy, r * 1.4, '160,220,255', .3); for (let j = 0; j < 3; j++) glow(ctx, x + (hash(j, m.k) - .5) * r * 2, yy + (hash(j + 3, m.k) - .5) * r * 2, 1.2 * s, '230,250,255', .9, 1); }
       if (burn) for (let j = 0; j < 4; j++) { const e = fract(t * 2 + j / 4 + m.k * .1); glow(ctx, x + (hash(j, m.k + 5) - .5) * r * 1.4, yy + r * .6 - e * r * 1.6, (2 - e * 1.4) * s, e < .5 ? '255,200,90' : '255,80,40', (1 - e) * .8, 1); }
@@ -1542,13 +1693,14 @@
     ctx.fillStyle = '#2a5fb0'; const hy = -23 * u * .8 - 23 * u / 7.5 * .75;
     ctx.beginPath(); ctx.ellipse(0, hy - 1.4 * u, 1.75 * u, 1.05 * u, 0, Math.PI, TAU); ctx.fill(); ctx.fillRect(0, hy - 1.5 * u, 2.4 * u, .55 * u);
     ctx.restore();
+    say('laust', x, y - 24 * s, 11);
   }
   // Dennis, dragen fra spillet, flyver forbi engang imellem
   function dennis(t) {
     const per = 70, k = Math.floor(t / per), e = (t - k * per - 20) / 16; if (e < 0 || e > 1) return;
     const x = lerp(VW * 1.08, -VW * .08, e), y = H * (.16 + .06 * hash(k, 3)) + Math.sin(e * 9) * 10 * s, r = 15 * s;
     const flap = Math.sin(t * 6);
-    emoji('🐲', x, y, r, { sy: 1 + flap * .08, rot: Math.sin(t * 3) * .08, round: false, a: .95 });
+    emoji('🐲', x, y, r, { sy: 1 + flap * .08, rot: Math.sin(t * 3) * .08, round: false, a: .95 }); say('dennis', x, y - r, 18);
     if (fract(t * .5) < .25) { const q = fract(t * .5) / .25; ctx.globalCompositeOperation = 'lighter';
       for (let j = 0; j < 6; j++) glow(ctx, x - r * .9 - q * 22 * s - j * 3 * s, y + r * .2 + j * .8 * s, (3 + j) * s, j < 2 ? '255,230,140' : '255,110,50', (1 - q) * .7 * (1 - j / 7)); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -1625,8 +1777,8 @@
     ctx.fillStyle = '#d23b4a'; ctx.font = `700 ${2.6 * u}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('x', wbx + 3.4 * u, wby - 12.6 * u); ctx.fillText('o', wbx - 3.2 * u, wby - 10.6 * u);
     // spilleren og træneren (Coach Bang med kasket)
     const swingA = fract((t - fly) / per), swingB = ph;
-    player(pA[0], pA[1], 1, swingA, t, { jacket: '#e8e6ea' });
-    player(pB[0], pB[1], -1, swingB < .16 ? swingB * .7 : 1, t + .5, { jacket: '#c8102e', hair: '#2a1a10', cap: '#141420', low: 1 });
+    player(pA[0], pA[1], 1, swingA, t, { jacket: '#e8e6ea' }); say('spiller', pA[0], pA[1] - 26 * s, 11);
+    player(pB[0], pB[1], -1, swingB < .16 ? swingB * .7 : 1, t + .5, { jacket: '#c8102e', hair: '#2a1a10', cap: '#141420', low: 1 }); say('coach', pB[0], pB[1] - 26 * s, 11);
     // Net
     ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = .7 * u;
     const nb = [C.x, C.back], nf = [C.x, C.front], nh = 10 * u;
@@ -1711,6 +1863,7 @@
     for (const c of order) {
       const x = X(c.tt), v = V(c.tt), sx = clamp(v * 6, -1, 1) || 1;
       critter(c.kind, x, yS - 3.5 * s + c.ln * 4 * s, sx, c.tt, Math.abs(v));
+      const sk = { girl: ['gry', 20], dog: ['hund', 13], snake: ['slange', 6] }[c.kind]; if (sk) say(sk[0], x, yS - sk[1] * s, 10);
     }
   }
 
@@ -1833,7 +1986,7 @@
     rrect(-4.6 * uW, -18.5 * uW, 3.6 * uW, 7 * uW, 1 * uW); ctx.fill(); // rygsæk
     person(0, 0, uW, { walk: t * 3.2, stride: .45, jacket: '#2a5a8a', pants: '#2a2a30', hair: '#3a2818', armA: [.9, -1.6], armB: [-Math.sin(t * 3.2) * .4, -.3] });
     ctx.restore();
-    const wristX = wx + dirW * 3.2 * uW, wristY = wy - 14.5 * uW;
+    const wristX = wx + dirW * 3.2 * uW, wristY = wy - 14.5 * uW; say('kurs', wx, wy - 20 * uW, 11);
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, wristX, wristY, 7 * s, '160,240,255', .9, 1);
     glow(ctx, wx + dirW * 6 * s, wy - 6 * s, 18 * s, '255,250,220', .12 * (1 - DN.wd)); // pandelampe-skær
@@ -1969,6 +2122,7 @@
   // Ekspeditionen: missionskort i vandet, som sonaren finder, og nummererede etaper langs ruten
   function crewMission(t) {
     const S = G.sub; if (!S) return;
+    uw(); say('ubaad', S.x, S.y - 22 * s, 36);
     const suits = [['#e8559a', '#fbd0e4'], ['#3a7ad8', '#cfe0fb'], ['#3aa85a', '#d2f0d8'], ['#e8b830', '#fbefc8'], ['#20242c', '#9aa4b4']];
     const per = 5.5, ph = fract(t / per), R = 10 * s + ph * H * .42;
     for (let i = 0; i < 6; i++) {
@@ -2157,7 +2311,7 @@
 
   function angler(t, x, y) {
     const sz = 30 * s;
-    x += Math.sin(t * .2) * 10 * s; y += Math.sin(t * .33) * 5 * s;
+    x += Math.sin(t * .2) * 10 * s; y += Math.sin(t * .33) * 5 * s; say('havtaske', x, y - sz * .5, 22);
     const tip = [x - sz * .65, y - sz * .55 + Math.sin(t * 1.5) * 3 * s];
     em();
     const pulse = .7 + .3 * Math.sin(t * 3);
@@ -3504,7 +3658,10 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     if (!W) return;
     const t = benchT !== null ? benchT : FREEZE ? (FIX || 0) : (now - t0) / 1000 + (FIX !== null ? FIX : reduceMQ.matches ? 33.6 : 0);
     lastT = t;
-    if (now - DN.at > 5000) {
+    sayHere = {}; hitList = [];
+    if (Q.has('tl') && !timelapse && !Q.has('hour')) timelapse = { t: t - +Q.get('tl'), h0: cphNow().hrs };
+    if (timelapse) { DN.at = 0; if (t - timelapse.t > 9 || t < timelapse.t) { timelapse = null; } }
+    if (now - DN.at > (timelapse ? 0 : 5000)) {
       DN.at = now;
       if (dayState() && gl) { if (DN.wd > .001 && !L.landDay) { buildDay(); glUploadDay(); } glSky(); }
     }
@@ -3533,14 +3690,17 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     ctx.clearRect(0, 0, W, H);
     const at = (o) => ctx.setTransform(dprQ, 0, 0, dprQ, (-camX + o[0]) * dprQ, o[1] * dprQ);
     at(o0); shootingStars(t); constellation(t); timeArc(t);
+    if (DN.wd > .15) say('sol', sunX, DN.sunY, 34); if (DN.moon[3] > .3) say('maane', DN.moon[0], DN.moon[1], 26);
     at(o2); atmosphere(t);
-    at(P(.3)); dennis(t); gulls(t); eagle(t);
+    at(P(.3)); dennis(t); gulls(t); balloon(t);
     at(o2); boat(t); landLife(t);
     const C = G.court, k = Math.floor((t - 6) / 14);
     for (let j = k - 1; j <= k; j++) if (j >= 0) comet(t, [C.x + 10 * s, C.y - 30 * s], [VW * (.5 + hash(j) * .2), -H * .15], [VW * 1.08, H * (.08 + hash(j, 3) * .2)], 6 + j * 14, 4.2);
     clicks.forEach(c => { if (c.kind === 'comet') comet(t, c.p0, c.p1, c.p2, c.t, 2.8); });
     if (Q.has('hover')) hover = spots()[+Q.get('hover')] || null;
     if (Q.has('ping') && !clicks.length) { const [a, b, c2] = Q.get('ping').split(',').map(Number); clicks.push({ kind: 'ping', t: t - (c2 || 1), x: VW * a, y: H * b }); }
+    if (Q.has('egg') && !forced) { const k = Q.get('egg'), q = hitList.find(h => h[0] === k); if (q) eggAt(q[1][0], q[1][1], t - (+Q.get('egge') || .8)); }
+    speech(t);
     if (hover) label(hover, t);
     if (running && !FREEZE && benchT === null) { adapt(now); requestAnimationFrame(frame); }
   }
@@ -3549,6 +3709,7 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
   const spots = () => [
     { name: 'Defend Munkemaen', sub: 'Forsvar huset', href: '/defend-munkemaen/', x: G.house.x - 8 * s, y: G.house.y - 30 * s, r: 52 * s, d: .45 },
     { name: 'Coach Bangs trænerkartotek', sub: 'Næsby IF Badminton', href: '/badminton-kartotek/', x: G.court.x, y: G.court.y - 10 * s, r: 58 * s, d: .45 },
+    ...(G.balloon ? [{ name: 'Coach Bang · badmintontræner i Næsby IF', sub: 'tryk på ballonen 🏸', href: null, x: G.balloon[0], y: G.balloon[1] - 20 * s, r: 40 * s, d: .3 }] : []),
     ...(G.forestTrail ? [{ name: 'Kurs · Apple Watch-app til skoven', sub: '', href: null, x: G.forestTrail.p[0][0] + 14 * s, y: G.forestTrail.p[0][1] - 24 * s, r: 30 * s, d: .45 }] : []),
     ...(G.sub ? [{ name: 'Ekspeditionen · The Crew-logbog', sub: 'iPhone-app', href: null, x: G.sub.x, y: G.sub.y, r: 50 * s, d: .8 }] : []),
     { name: 'Gry og Hundebanden', sub: 'Red dyrenes unger', href: '/hundebanden/', x: VW * lerp(.045, .335, .5 - .5 * Math.cos((lastT - 3.7) * .085)), y: yS - 14 * s, r: 64 * s, d: .45 },
@@ -3606,6 +3767,8 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
   window.addEventListener('pointerup', () => { dragging = false; });
   cv.addEventListener('click', e => {
     if (dragMoved) return;
+    const r0 = cv.getBoundingClientRect();
+    if (eggAt(e.clientX - r0.left, e.clientY - r0.top, lastT)) return;
     const h = hit(e);
     if (h && h.href) { if (e.pointerType !== 'mouse' && hover !== h) { hover = h; return; } location.href = h.href; return; }
     const [x, y] = sceneXY(e), t = lastT;
