@@ -1798,7 +1798,7 @@
       ctx.fillStyle = '#3d6a2c'; ctx.beginPath(); ctx.ellipse(.9 * u, pts[0][1] - .2 * u, 1.4 * u, .9 * u, -.1, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#c8364a'; ctx.lineWidth = .25 * u; if (Math.sin(t * 6) > .3) { ctx.beginPath(); ctx.moveTo(2.2 * u, pts[0][1]); ctx.lineTo(3.4 * u, pts[0][1] - .3 * u); ctx.stroke(); }
     } else if (kind === 'girl') { // Gry vinker
-      person(0, 0, u * .74, { walk: run * .85, stride: .5, jacket: '#a82c38', pants: '#1c2034', hair: '#4e2c16', wave: t, child: 1, pony: 1 });
+      person(0, 0, u * .74, { walk: run * .85, stride: .5, jacket: '#f08cbc', pants: '#e8c0a0', hair: '#f0d27a', wave: t, child: 1, pony: 1, dress: '#f39ac6', glitter: t });
     }
     ctx.restore();
   }
@@ -3451,6 +3451,22 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     ctx.fillStyle = o.jacket;
     ctx.beginPath(); ctx.moveTo(-1.8 * u, hip + bob - .2 * u); ctx.lineTo(-2.1 * u, sh + 1.4 * u + bob); ctx.quadraticCurveTo(-1.8 * u, sh + bob, 0, sh - .2 * u + bob); ctx.quadraticCurveTo(1.9 * u, sh + bob, 2.1 * u, sh + 1.4 * u + bob); ctx.lineTo(1.9 * u, hip + bob - .2 * u); ctx.closePath(); ctx.fill();
     leg(ph, 0);
+    if (o.dress) { // kjole med skørt der svinger og glimter
+      const sw = Math.sin(ph) * st * .9 * u, wy0 = hip + bob - 1.2 * u, wy1 = hip + bob + H8 * .2;
+      ctx.fillStyle = o.dress; ctx.beginPath(); ctx.moveTo(-1.9 * u, wy0); ctx.lineTo(1.9 * u, wy0);
+      ctx.quadraticCurveTo(3.4 * u + sw, wy1 - 1 * u, 3.8 * u + sw, wy1); ctx.quadraticCurveTo(sw * .5, wy1 + 1.2 * u, -3.6 * u + sw, wy1);
+      ctx.quadraticCurveTo(-3.2 * u + sw, wy1 - 1 * u, -1.9 * u, wy0); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-1.9 * u, wy0 - .2 * u, 3.8 * u, .7 * u);
+      if (o.glitter !== undefined) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let j = 0; j < 9; j++) {
+          const gx = (hash(j, 81) - .5) * 6 * u + sw * hash(j, 83), gy = lerp(sh + 1.5 * u + bob, wy1 - .4 * u, hash(j, 82));
+          const tw = Math.pow(Math.max(0, Math.sin(o.glitter * (3 + hash(j, 84) * 4) + j * 2)), 6);
+          if (tw > .05) glow(ctx, gx, gy, (1.2 + tw * 1.8) * u, '255,240,250', .9 * tw, 1);
+        }
+        ctx.restore();
+      }
+    }
     // hals og hoved
     ctx.fillStyle = skin; ctx.fillRect(-.5 * u, sh - 1.6 * u + bob, 1 * u, 1.8 * u);
     const hy = sh - head * .75 + bob;
