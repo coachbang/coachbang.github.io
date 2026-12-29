@@ -1297,7 +1297,7 @@
   // Easter eggs: tryk på dem, der taler
   const EGG = {
     ballon: ['Godt slået! 🏸', '🏸', 10], coach: ['FLØJT! 20 armbøjninger!', '📣', 4], spiller: ['Hov, ikke kilde!', '💦', 6],
-    gry: ['Hundebanden – saml jer!', '💖', 8], hund: ['VOV VOV!', '🦴', 5], slange: ['Sssssjovt!', '🐍', 3], laust: ['Laust redder dagen!', '⭐', 7],
+    gry: ['Se mig – vejrmøller!', '✨', 9], hund: ['VOV VOV!', '🦴', 5], slange: ['Sssssjovt!', '🐍', 3], laust: ['Laust redder dagen!', '⭐', 7],
     monster: ['Av! Okay, okay…', '💨', 6], ubaad: ['Opgave klaret!', '🏆', 6], musik: ['♪ Årets hit!', '🎵', 9], kurs: ['Bzz! Bzz! Du gik forkert.', '🧭', 4],
     havtaske: ['BØH!', '✨', 10], dennis: ['RAWR!', '🔥', 9], sol: ['Tidsrejse – et helt døgn!', '⏩', 3], maane: ['Godnat… og godmorgen!', '🌙', 3],
     'taarn:sej': ['Det var ingenting.', '😎', 8], 'taarn:bang': ['KA-BOOM!', '🤯', 8], 'taarn:frys': ['Brrr!', '❄️', 9], 'taarn:kvalm': ['Bvadr!', '🤢', 6],
@@ -1950,8 +1950,16 @@
       for (let k = 0; k < 18; k++) { ctx.strokeStyle = mix('#3d6a2c', '#1f3a18', k / 18); ctx.lineWidth = (1.5 - k * .065) * u; ctx.beginPath(); ctx.moveTo(pts[k][0], pts[k][1]); ctx.lineTo(pts[k + 1][0], pts[k + 1][1]); ctx.stroke(); }
       ctx.fillStyle = '#3d6a2c'; ctx.beginPath(); ctx.ellipse(.9 * u, pts[0][1] - .2 * u, 1.4 * u, .9 * u, -.1, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#c8364a'; ctx.lineWidth = .25 * u; if (Math.sin(t * 6) > .3) { ctx.beginPath(); ctx.moveTo(2.2 * u, pts[0][1]); ctx.lineTo(3.4 * u, pts[0][1] - .3 * u); ctx.stroke(); }
-    } else if (kind === 'girl') { // Gry vinker
-      person(0, 0, u * .74, { walk: run * .85, stride: .5, jacket: '#f08cbc', pants: '#e8c0a0', hair: '#f0d27a', wave: t, child: 1, pony: 1, dress: '#f39ac6', glitter: t });
+    } else if (kind === 'girl') { // Gry vinker – og slår vejrmøller, når man trykker på hende
+      const cw = forced && forced.key === 'gry' ? lastT - forced.t : -1, dur = 2.1;
+      const look = { jacket: '#f08cbc', pants: '#e8c0a0', hair: '#f0d27a', child: 1, pony: 1, dress: '#f39ac6', glitter: t };
+      if (cw >= 0 && cw < dur) {
+        const q = cw / dur, ang = TAU * 2 * (q < .5 ? 2 * q * q : 1 - 2 * (1 - q) * (1 - q)) * .999;
+        const hipH = 23 * u * .74 * .47, lift = Math.abs(Math.sin(ang)) * 1.2 * u;
+        ctx.save(); ctx.translate(0, -hipH - lift); ctx.rotate(ang); ctx.translate(0, hipH);
+        person(0, 0, u * .74, { ...look, stride: 0, legSpread: .55, armA: [-2.55, .1], armB: [2.55, -.1] });
+        ctx.restore();
+      } else person(0, 0, u * .74, { ...look, walk: run * .85, stride: .5, wave: t });
     }
     ctx.restore();
   }
