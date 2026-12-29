@@ -405,7 +405,7 @@
     let g = c.createLinearGradient(0, top, 0, yS);
     g.addColorStop(0, '#6a4058'); g.addColorStop(.6, '#4c2c48'); g.addColorStop(1, '#3a2240');
     c.fillStyle = g; c.fillRect(x0 - 60 * s, top - 4 * s, x1 - x0 + 70 * s, 16 * s);
-    texturize(c, .7, .5, 'overlay');
+    texFill(c, 'strand', .95, 40, 'multiply');
     // våd strandkant
     g = c.createLinearGradient(0, yS - 2.5 * s, 0, yS); g.addColorStop(0, 'rgba(30,15,40,0)'); g.addColorStop(1, 'rgba(30,15,40,.7)');
     c.fillStyle = g; c.fillRect(x0 - 60 * s, yS - 3 * s, x1 - x0 + 70 * s, 4 * s);
@@ -444,7 +444,8 @@
     const tx = G.tower.x, ty = G.tower.y, tw = 16 * u, th = 60 * u;
     c.save(); c.beginPath(); c.rect(tx - tw / 2, ty - th, tw, th + 2 * u); c.clip();
     c.fillStyle = '#2a1830'; c.fillRect(tx - tw / 2, ty - th, tw, th + 2 * u);
-    for (let r = 0; r < 20; r++) for (let k = 0; k < 5; k++) {
+    if (TEX.murvaerk) { c.fillStyle = '#b08898'; c.fillRect(tx - tw / 2, ty - th, tw, th + 2 * u); texFill(c, 'murvaerk', 1, 48, 'multiply'); c.fillStyle = 'rgba(40,20,50,.35)'; c.fillRect(tx - tw / 2, ty - th, tw, th + 2 * u); }
+    else for (let r = 0; r < 20; r++) for (let k = 0; k < 5; k++) {
       const bw = tw / 4, bx = tx - tw / 2 + k * bw - (r % 2) * bw * .5, by = ty - th + r * th / 20;
       const shade = .25 + .55 * (k / 4) + (rnd() - .5) * .25;
       c.fillStyle = mix('#1f1026', '#6a3a4a', clamp(shade, 0, 1)); c.fillRect(bx + .35 * u, by + .35 * u, bw - .7 * u, th / 20 - .7 * u);
@@ -478,8 +479,9 @@
     c.beginPath(); c.moveTo(x0 - 7 * u, topY + 4 * u); c.lineTo(x0 + 12 * u, ridgeY); c.lineTo(x1 - 12 * u, ridgeY); c.lineTo(x1 + 7 * u, topY + 4 * u); c.closePath();
     g = c.createLinearGradient(0, ridgeY, 0, topY + 4 * u); g.addColorStop(0, '#3e2530'); g.addColorStop(1, '#22121e');
     c.fillStyle = g; c.fill(); c.clip();
+    texFill(c, 'straa', 1, 40, 'multiply');
     c.lineWidth = .55 * u;
-    for (let k = 0; k < 900; k++) {
+    for (let k = 0; k < (TEX.straa ? 300 : 900); k++) {
       const fx = lerp(x0 - 7 * u, x1 + 7 * u, rnd()), fy = lerp(ridgeY, topY + 4 * u, rnd()), L2 = (2 + rnd() * 3) * u;
       c.strokeStyle = rnd() < .5 ? 'rgba(10,4,10,.45)' : 'rgba(150,100,90,.22)';
       c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + (fx - x - 5 * u) * .02, fy + L2); c.stroke();
@@ -601,7 +603,12 @@
     const l = L.sea = makeLayer(0, top, VW, H - top), c = l.c, m = l.m;
     const rnd = rng(1234);
     // Fjerne klippeformationer (forrevne, i flere lag)
+    // hvert lag tegnes dækkende på et mellemlærred (så teksturen ikke ændrer gennemsigtigheden) og lægges så på i disen
+    const tmp = document.createElement('canvas'); tmp.width = l.cv.width; tmp.height = l.cv.height;
+    const tc = tmp.getContext('2d');
     for (let layer = 0; layer < 3; layer++) {
+      const c0 = c;
+      { const c = tc; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tmp.width, tmp.height); c.setTransform(c0.getTransform());
       c.save();
       c.beginPath(); c.moveTo(-m, H + m);
       for (let x = -m; x <= VW + m; x += 3 * s) {
@@ -610,9 +617,10 @@
         c.lineTo(x, base - (big * 110 * s * (.35 + .65 * sp2)) - (fbm(x / (18 * s), 9 + layer) - .5) * 14 * s);
       }
       c.lineTo(VW + m, H + m); c.closePath();
-      c.fillStyle = ['rgba(40,90,115,.16)', 'rgba(30,70,95,.26)', 'rgba(22,48,72,.42)'][layer]; c.fill();
-      c.clip(); texturize(c, .18 + layer * .08, .8, 'overlay');
-      c.restore();
+      c.fillStyle = ['#2a5a78', '#1e4864', '#14344e'][layer]; c.fill();
+      c.clip(); texFill(c, 'klippe', .75, 300 - layer * 70, 'multiply');
+      c.restore(); }
+      c0.save(); c0.setTransform(1, 0, 0, 1, 0, 0); c0.globalAlpha = [.26, .4, .58][layer]; c0.drawImage(tmp, 0, 0); c0.restore();
     }
     // en klippebue i disen
     c.save(); c.fillStyle = 'rgba(30,70,95,.24)';
@@ -626,7 +634,7 @@
     let g = c.createLinearGradient(0, H * .82, 0, H);
     g.addColorStop(0, '#a8a48e'); g.addColorStop(.3, '#7a7e70'); g.addColorStop(1, '#30364a');
     c.fillStyle = g; c.fillRect(-m, H * .8, VW + 2 * m, H * .2 + m);
-    texturize(c, .7, .45, 'overlay'); texturize(c, .35, 1.6, 'multiply');
+    texFill(c, 'havbund', .9, 120, 'multiply'); texFill(c, 'strand', .4, 70, 'multiply'); texturize(c, .25, 1.6, 'multiply');
     // sandribber
     for (let i = 0; i < 520; i++) {
       const x = VW * rnd(), y = G.bed.yAt(x) + Math.pow(rnd(), 1.4) * 50 * s, w = (8 + rnd() * 20) * s, bend = (rnd() - .5) * 3 * s;
@@ -712,6 +720,7 @@
         c.fillStyle = mix('#7c8a84', '#3a4a50', rnd() * .5 + k * .15); c.fillRect(xx + .3 * u, y, ww - .6 * u, 5.4 * u);
         c.fillStyle = 'rgba(230,240,220,.35)'; c.fillRect(xx + .3 * u, y, ww - .6 * u, .8 * u); xx += bw; }
     }
+    c.save(); c.beginPath(); c.rect(cx - 90 * u, by - 17 * u, 180 * u, 17 * u); c.clip(); texFill(c, 'sten', 1, 45, 'multiply'); c.restore();
     const base = by - 16.5 * u;
     const col = (x, h, broken, w = 13 * u) => {
       c.save();
@@ -720,9 +729,9 @@
       else { c.lineTo(x - w / 2 + 1 * u, base - h); c.lineTo(x + w / 2 - 1 * u, base - h); }
       c.lineTo(x + w / 2, base); c.closePath();
       c.fillStyle = stoneFill(c, x - w / 2, 0, x + w / 2, 0); c.fill(); c.clip();
-      texturize(c, .8, .35, 'overlay');
+      texFill(c, 'sten', 1, 46, 'multiply');
       // tromler (sektioner) og riller
-      c.strokeStyle = 'rgba(20,30,35,.45)'; c.lineWidth = .7 * u;
+      c.strokeStyle = 'rgba(20,30,35,.28)'; c.lineWidth = .7 * u;
       for (let k = 1; k < 6; k++) { const fx = x - w / 2 + k * w / 6; c.beginPath(); c.moveTo(fx, base); c.lineTo(fx, base - h); c.stroke(); }
       c.strokeStyle = 'rgba(230,240,220,.18)'; for (let k = 1; k < 6; k++) { const fx = x - w / 2 + k * w / 6 + .8 * u; c.beginPath(); c.moveTo(fx, base); c.lineTo(fx, base - h); c.stroke(); }
       c.strokeStyle = 'rgba(15,20,25,.6)'; c.lineWidth = .9 * u;
@@ -731,7 +740,7 @@
       c.strokeStyle = 'rgba(10,15,20,.7)'; c.lineWidth = .5 * u;
       for (let k = 0; k < 3; k++) { let px2 = x + (rnd() - .5) * w * .6, py2 = base - rnd() * h; c.beginPath(); c.moveTo(px2, py2); for (let j = 0; j < 5; j++) { px2 += (rnd() - .5) * 3 * u; py2 += (1 + rnd() * 3) * u; c.lineTo(px2, py2); } c.stroke(); }
       // alger og rurer
-      for (let k = 0; k < 30; k++) { c.fillStyle = rnd() < .6 ? `rgba(60,${110 + rnd() * 60 | 0},70,.55)` : 'rgba(230,225,210,.55)'; c.beginPath(); c.arc(x + (rnd() - .5) * w, base - rnd() * h, (.4 + rnd() * .9) * u, 0, TAU); c.fill(); }
+      for (let k = 0; k < 14; k++) { c.fillStyle = rnd() < .6 ? `rgba(60,${110 + rnd() * 60 | 0},70,.55)` : 'rgba(230,225,210,.55)'; c.beginPath(); c.arc(x + (rnd() - .5) * w, base - rnd() * h, (.4 + rnd() * .9) * u, 0, TAU); c.fill(); }
       c.restore();
       c.fillStyle = '#6a7a76'; c.fillRect(x - w * .74, base - 4 * u, w * 1.48, 4 * u);
       if (!broken) { c.fillStyle = '#8a9a92'; c.fillRect(x - w * .82, base - h - 5 * u, w * 1.64, 5 * u); c.fillStyle = '#5a6a66'; c.fillRect(x - w * .68, base - h - 1.5 * u, w * 1.36, 2 * u);
@@ -747,11 +756,11 @@
     c.save(); c.translate(X(-1.7), ay); c.rotate(-.025);
     c.beginPath(); c.moveTo(-26 * u, 0); c.lineTo(-26 * u, -12 * u); c.lineTo(22 * u, -12 * u); c.lineTo(27 * u, -7 * u); c.lineTo(24 * u, -3 * u); c.lineTo(26 * u, 0); c.closePath();
     let g = c.createLinearGradient(0, -12 * u, 0, 2 * u); g.addColorStop(0, '#b0b8a8'); g.addColorStop(1, '#4a5a5e'); c.fillStyle = g; c.fill();
-    c.save(); c.clip(); texturize(c, .7, .3, 'overlay'); c.restore();
+    c.save(); c.clip(); texFill(c, 'sten', 1, 46, 'multiply'); c.restore();
     c.strokeStyle = 'rgba(15,25,30,.5)'; c.lineWidth = .8 * u;
     for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(-23 * u + k * 5.4 * u, -10 * u); c.lineTo(-23 * u + k * 5.4 * u, -4 * u); c.moveTo(-22 * u + k * 5.4 * u, -10 * u); c.lineTo(-22 * u + k * 5.4 * u, -4 * u); c.stroke(); }
     c.beginPath(); c.moveTo(-27 * u, -12 * u); c.lineTo(2 * u, -30 * u); c.lineTo(10 * u, -24 * u); c.lineTo(8 * u, -18 * u); c.lineTo(16 * u, -12 * u); c.closePath();
-    c.fillStyle = '#6a7a74'; c.fill(); c.save(); c.clip(); texturize(c, .7, .3, 'overlay');
+    c.fillStyle = '#a8b4aa'; c.fill(); c.save(); c.clip(); texFill(c, 'sten', 1, 46, 'multiply');
     c.strokeStyle = 'rgba(15,25,30,.45)'; c.lineWidth = .6 * u; c.beginPath(); c.moveTo(-14 * u, -14 * u); c.quadraticCurveTo(-8 * u, -22 * u, 0, -16 * u); c.quadraticCurveTo(4 * u, -13 * u, 8 * u, -14 * u); c.stroke(); // relief
     c.restore();
     c.fillStyle = 'rgba(255,210,110,.75)'; c.beginPath(); c.arc(-6 * u, -17 * u, 2.2 * u, 0, TAU); c.fill();
@@ -760,7 +769,7 @@
     c.save(); c.translate(X(2.1), by - 4.5 * u); c.rotate(.05);
     c.beginPath(); c.rect(-34 * u, -9 * u, 64 * u, 13 * u);
     g = c.createLinearGradient(0, -9 * u, 0, 7 * u); g.addColorStop(0, '#a8b0a0'); g.addColorStop(1, '#2a3a44'); c.fillStyle = g; c.fill();
-    c.save(); c.clip(); texturize(c, .8, .35, 'overlay'); c.restore();
+    c.save(); c.clip(); texFill(c, 'sten', 1, 46, 'multiply'); c.restore();
     c.strokeStyle = 'rgba(15,30,35,.4)'; c.lineWidth = .8 * u; for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(-34 * u, -9 * u + k * 3.3 * u); c.lineTo(30 * u, -9 * u + k * 3.3 * u); c.stroke(); }
     c.fillStyle = '#4a5a5e'; c.beginPath(); c.ellipse(30 * u, -2.5 * u, 3.2 * u, 6.6 * u, 0, 0, TAU); c.fill();
     c.fillStyle = '#5a6a6a'; c.fillRect(-12 * u, -9 * u, 2 * u, 13 * u);
@@ -771,14 +780,14 @@
     c.save(); c.translate(hx, hy); c.rotate(-.35);
     c.beginPath(); c.moveTo(-10 * u, 0); c.quadraticCurveTo(-12 * u, -14 * u, 0, -17 * u); c.quadraticCurveTo(9 * u, -17 * u, 10 * u, -9 * u); c.lineTo(13 * u, -6 * u); c.lineTo(10 * u, -4 * u); c.lineTo(11 * u, -1 * u); c.quadraticCurveTo(6 * u, 2 * u, -10 * u, 0); c.closePath();
     g = c.createLinearGradient(-10 * u, -17 * u, 10 * u, 0); g.addColorStop(0, '#a8b0a0'); g.addColorStop(1, '#3a4a4e'); c.fillStyle = g; c.fill();
-    c.save(); c.clip(); texturize(c, .8, .3, 'overlay'); c.restore();
+    c.save(); c.clip(); texFill(c, 'sten', 1, 40, 'multiply'); c.restore();
     c.strokeStyle = 'rgba(15,25,30,.6)'; c.lineWidth = .7 * u; c.beginPath(); c.moveTo(4 * u, -10 * u); c.quadraticCurveTo(6 * u, -11 * u, 7 * u, -10 * u); c.moveTo(6 * u, -5 * u); c.lineTo(9 * u, -5 * u); c.stroke();
     for (let k = 0; k < 7; k++) { c.strokeStyle = 'rgba(25,20,30,.6)'; c.beginPath(); c.arc(-4 * u + k * 1.5 * u, -14 * u + Math.sin(k) * 1.2 * u, 1.3 * u, 0, TAU); c.stroke(); } // krøller
     c.restore();
     // Skattekisten
     G.chest = { x: X(1.5), y: by - 1 * u };
     const { x, y } = G.chest, w = 20 * u, h = 12 * u;
-    c.save(); c.beginPath(); c.rect(x - w / 2, y - h, w, h); c.fillStyle = '#4a2a14'; c.fill(); c.clip(); texturize(c, .7, .3, 'overlay'); c.restore();
+    c.save(); c.beginPath(); c.rect(x - w / 2, y - h, w, h); c.fillStyle = '#4a2a14'; c.fill(); c.clip(); texFill(c, 'planker', .9, 22, 'multiply'); c.restore();
     c.fillStyle = 'rgba(20,10,4,.6)'; for (let k = 1; k < 4; k++) c.fillRect(x - w / 2, y - h + k * 3 * u, w, .5 * u);
     c.fillStyle = '#b8862a'; c.fillRect(x - w / 2, y - h, 1.6 * u, h); c.fillRect(x + w / 2 - 1.6 * u, y - h, 1.6 * u, h); c.fillRect(x - 1.6 * u, y - h * .7, 3.2 * u, 4 * u);
     c.fillStyle = '#3a200f'; c.beginPath(); c.moveTo(x - w / 2, y - h); c.lineTo(x - w / 2 - 4 * u, y - h - 10 * u); c.lineTo(x + w / 2 - 4 * u, y - h - 12 * u); c.lineTo(x + w / 2, y - h); c.fill();
@@ -1747,6 +1756,7 @@ void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*
 
   const FS_SKY = GLSL_COMMON + `
 uniform vec4 uR; uniform vec2 uTex;
+uniform sampler2D uRock; uniform float uRockOn;
 out vec4 o;
 float cloudField(vec2 q){
   float s=uSunV.z, H=uGeo.w, yH=uGeo.x;
@@ -1822,6 +1832,13 @@ vec3 mountains(vec2 q, vec3 sky, out float m){
     vec3 snowS=vec3(.30,.28,.50), snowL=vec3(1.,.78,.74);
     vec3 c=mix(mix(rockS,rockL,lit), mix(snowS,snowL,lit), snow);
     c*= .82+.36*G;
+    if(uRockOn>.5){
+      // fotoscannet klippe: lagdelt struktur skrået ned ad fjeldsiden
+      vec2 tu=vec2(q.x+q.y*.35, q.y)/(s*(k==0?150.:110.))+seed*.37;
+      vec3 rt=texture(uRock,tu).rgb, rt2=texture(uRock,tu*.37+.5).rgb;
+      float lr=dot(rt*.6+rt2*.4,vec3(.3,.55,.15));
+      c*=mix(1., clamp(1.+(lr-.75)*3.,.35,1.7), 1.-snow*.6);
+    }
     // kant mod himlen fanger lyset
     float rim=exp(-(q.y-top)/(1.2*s))*(.4+.8*face);
     c+=vec3(1.,.75,.65)*rim*.6;
@@ -2026,7 +2043,7 @@ void main(){
   o=vec4(col,1.);
 }`;
 
-  let gl = null, GLC = null, progSky = null, progMain = null, vao = null, texSky = null, fbo = null, texLand = null, texSea = null, glScale = 1;
+  let gl = null, GLC = null, progSky = null, progMain = null, vao = null, texSky = null, fbo = null, texLand = null, texSea = null, texRock = null, glScale = 1;
   const RECT = {};
   function shader(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.log('SHADERFEJL ' + gl.getShaderInfoLog(sh)); return null; } return sh; }
   function program(fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.log('LINKFEJL ' + gl.getProgramInfoLog(p)); return null; } p.u = {}; return p; }
@@ -2066,6 +2083,15 @@ void main(){
     if (!fbo) fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texSky, 0);
     gl.viewport(0, 0, tw, th); gl.useProgram(progSky); gl.bindVertexArray(vao);
+    if (TEX.klippe && !texRock) {
+      texRock = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texRock);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, TEX.klippe); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texRock);
+    gl.uniform1i(U(progSky, 'uRock'), 0); gl.uniform1f(U(progSky, 'uRockOn'), texRock ? 1 : 0);
     setGeo(progSky); gl.uniform4f(U(progSky, 'uR'), ...RECT.sky); gl.uniform2f(U(progSky, 'uTex'), tw, th); gl.uniform1f(U(progSky, 'uT'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -2104,6 +2130,25 @@ void main(){
     x.putImageData(img, 0, 0); NOISE = c; return c;
   }
 
+  // Fotoscannede CC0-teksturer fra ambientCG (relief bagt ind i farven), se /grafik/tex/LICENSER.md
+  const TEXN = ['sten', 'klippe', 'strand', 'havbund', 'murvaerk', 'vragtrae', 'planker', 'straa'];
+  const TEX = {};
+  function loadTex() {
+    return Promise.all(TEXN.map(n => new Promise(res => {
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => { (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => { TEX[n] = im; res(); }); };
+      im.onerror = () => res(); im.src = '/grafik/tex/' + n + '.webp';
+    })));
+  }
+  // tile = flisens bredde i scene-px (ved s=1)
+  function texFill(c, name, alpha, tile, op = 'overlay', rot = 0) {
+    const im = TEX[name];
+    if (!im) return texturize(c, alpha * .8, tile / 180, op === 'multiply' ? 'multiply' : 'overlay');
+    c.save(); c.globalCompositeOperation = op; c.globalAlpha = alpha;
+    const pat = c.createPattern(im, 'repeat'), k = tile * s / im.width;
+    pat.setTransform(new DOMMatrix().rotate(rot).scale(k));
+    c.fillStyle = pat; c.fillRect(-1e4, -1e4, 2e4, 2e4); c.restore();
+  }
   function texturize(c, alpha, scale = 1, op = 'soft-light') {
     c.save(); c.globalCompositeOperation = op; c.globalAlpha = alpha;
     const pat = c.createPattern(noiseTex(), 'repeat'); pat.setTransform && pat.setTransform(new DOMMatrix().scale(scale * s));
@@ -2194,7 +2239,7 @@ void main(){
     c.closePath();
     const g = c.createLinearGradient(x - w / 2, y - h, x + w / 2, y);
     g.addColorStop(0, mix(base, '#000000', .1)); g.addColorStop(1, mix(base, '#000000', .45));
-    c.fillStyle = g; c.fill(); c.clip(); texturize(c, .5, .6, 'overlay');
+    c.fillStyle = g; c.fill(); c.clip(); texFill(c, 'sten', 1, Math.max(30, w / s * 1.4), 'multiply');
     c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = .6 * s;
     for (let k = 0; k < 3; k++) { c.beginPath(); const sx = x + (rnd() - .5) * w * .6; c.moveTo(sx, y - h * (.2 + rnd() * .6)); c.lineTo(sx + (rnd() - .5) * w * .3, y); c.stroke(); }
     c.restore();
@@ -2207,6 +2252,7 @@ void main(){
     c.fillStyle = '#20121e';
     for (let k = 0; k <= 6; k++) { const x = x0 + k * len / 6; c.fillRect(x - .9 * u, yb, 1.8 * u, (yM - yb) + 4 * u); }
     c.fillStyle = '#3a2430'; c.fillRect(x0 - 2 * u, yb - 2.2 * u, len + 4 * u, 2.4 * u);
+    c.save(); c.beginPath(); c.rect(x0 - 2 * u, yb - 2.2 * u, len + 4 * u, 2.4 * u); c.clip(); texFill(c, 'planker', .8, 18, 'multiply', 90); c.restore();
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = .4 * u;
     for (let k = 0; k < 40; k++) { const x = x0 + k * len / 40; c.beginPath(); c.moveTo(x, yb - 2.2 * u); c.lineTo(x, yb); c.stroke(); }
     c.strokeStyle = 'rgba(255,190,150,.4)'; c.lineWidth = .5 * u; c.beginPath(); c.moveTo(x0 - 2 * u, yb - 2.2 * u); c.lineTo(x0 + len + 2 * u, yb - 2.2 * u); c.stroke();
@@ -2241,7 +2287,7 @@ void main(){
 
   function stoneFill(c, x0, y0, x1, y1) {
     const g = c.createLinearGradient(x0, 0, x1, 0);
-    g.addColorStop(0, '#3a4a50'); g.addColorStop(.35, '#a0a898'); g.addColorStop(.6, '#7c8680'); g.addColorStop(1, '#30404a');
+    g.addColorStop(0, '#5a6a6c'); g.addColorStop(.35, '#d8dccc'); g.addColorStop(.6, '#aab2a8'); g.addColorStop(1, '#46565e');
     return g;
   }
 
@@ -2254,12 +2300,12 @@ void main(){
     c.bezierCurveTo(-L2 * .52, -22 * u, -L2 * .4, -30 * u, -L2 * .2, -31 * u);
     c.lineTo(L2 * .3, -33 * u); c.quadraticCurveTo(L2 * .48, -34 * u, L2 * .56, -48 * u); // stævn
     c.lineTo(L2 * .5, -6 * u); c.closePath();
-    let g = c.createLinearGradient(0, -48 * u, 0, 0); g.addColorStop(0, '#5a4636'); g.addColorStop(1, '#1e1a1e');
+    let g = c.createLinearGradient(0, -48 * u, 0, 0); g.addColorStop(0, '#b09070'); g.addColorStop(1, '#4a4040');
     c.fillStyle = g; c.fill();
-    c.save(); c.clip(); texturize(c, .9, .3, 'overlay');
-    c.strokeStyle = 'rgba(10,8,8,.55)'; c.lineWidth = .7 * u;
+    c.save(); c.clip(); texFill(c, 'vragtrae', 1, 64 * u / s, 'multiply', -5);
+    c.strokeStyle = 'rgba(10,8,8,.25)'; c.lineWidth = .7 * u;
     for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(-L2 * .55, -8 * u - k * 3.4 * u); c.bezierCurveTo(-L2 * .2, -10 * u - k * 3.4 * u, L2 * .2, -11 * u - k * 3.6 * u, L2 * .6, -12 * u - k * 4.2 * u); c.stroke(); }
-    c.strokeStyle = 'rgba(220,200,170,.18)'; for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(-L2 * .55, -9 * u - k * 3.4 * u); c.bezierCurveTo(-L2 * .2, -11 * u - k * 3.4 * u, L2 * .2, -12 * u - k * 3.6 * u, L2 * .6, -13 * u - k * 4.2 * u); c.stroke(); }
+    c.strokeStyle = 'rgba(220,200,170,.07)'; for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(-L2 * .55, -9 * u - k * 3.4 * u); c.bezierCurveTo(-L2 * .2, -11 * u - k * 3.4 * u, L2 * .2, -12 * u - k * 3.6 * u, L2 * .6, -13 * u - k * 4.2 * u); c.stroke(); }
     // hul i skroget med blottede spanter
     c.fillStyle = '#0c0a10'; c.beginPath(); c.moveTo(-L2 * .25, -6 * u); c.lineTo(-L2 * .22, -24 * u); c.lineTo(-L2 * .05, -27 * u); c.lineTo(L2 * .02, -16 * u); c.lineTo(-L2 * .02, -6 * u); c.fill();
     c.strokeStyle = '#4a3a30'; c.lineWidth = 1.6 * u;
@@ -2436,6 +2482,7 @@ void main(){
 
   if (!initGL()) { const sc = document.createElement('script'); sc.src = '/ruten-klassisk.js'; document.body.appendChild(sc); return; }
   layout();
+  loadTex().then(() => { if (!Object.keys(TEX).length) return; buildLand(); buildSea(); glBuild(); if (!running) requestAnimationFrame(frame); });
   if (Q.has('bench')) { const a = performance.now(); for (let i = 0; i < 120; i++) { frameAt(10 + i / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } console.log('BENCH ms/billede', ((performance.now() - a) / 120).toFixed(2), 'W', W, 'H', H, 'VW', VW | 0, 'dpr', dpr, 'ldpr', ldpr.toFixed(2)); }
   window.addEventListener('resize', resize);
   new ResizeObserver(resize).observe(cv);
