@@ -155,6 +155,9 @@
     G.route = [];
     for (const seg of [land1, sea, land2]) { const p = spline(seg, 14); G.route.push({ p, L: polyLen(p), sea: seg === sea }); }
     G.forestTrail = G.route[0];
+    // Fjern landsby på kysten mellem bjergene (tegnes i shaderen)
+    G.village = [];
+    for (let k = 0; k < 9; k++) G.village.push([VW * (.405 + k * .0072 + (hash(k, 7) - .5) * .004), yH - (.9 + 1.3 * hash(k, 8)) * s, k]);
     // Stjernebilledet (MusikSpillet)
     const years = ['1958', '1969', '1977', '1985', '1994', '2003', '2012', '2026'];
     const rnd = rng(77);
@@ -310,6 +313,7 @@
       trees.push({ x, y: by, h: (22 + 30 * rnd()) * s * (.8 + .5 * d), d: .2 + d * .6, round: rnd() < .5 });
     }
     trees.sort((a, b) => a.y - b.y).forEach(t => { const col = mix('#3a2450', '#130a20', t.d); t.round ? broadleaf(c, t.x, t.y, t.h, col, rnd) : spruce(c, t.x, t.y, t.h, col, rnd); });
+    lanterns(c, G.route[2]);
     beach(c, 0, VW * .50, G.left, rnd);
     house(c, rnd);
     court(c);
@@ -1903,7 +1907,7 @@ uniform sampler2D uLand; uniform vec4 uLandR;
 uniform sampler2D uSea; uniform vec4 uSeaR;
 uniform sampler2D uLandN; uniform sampler2D uSeaN; uniform float uNOn;
 uniform sampler2D uUW; uniform sampler2D uEM; uniform float uUWY; uniform float uUWH;
-uniform vec4 uLp[16]; uniform vec4 uLc[16]; uniform int uNL; uniform vec3 uBoat;
+uniform vec4 uLp[16]; uniform vec4 uLc[16]; uniform int uNL; uniform vec3 uBoat; uniform float uMist;
 uniform vec2 uView; uniform float uDpr; uniform float uCam;
 uniform vec2 uO0; uniform vec2 uO2; uniform vec2 uO3;
 out vec4 o;
@@ -1967,6 +1971,20 @@ void main(){
         col+=tint*b*sk.a*smoothstep(.16,.42,e);
       }
       col+=aurora(q0)*sk.a*.62;
+      // fjern landsby: lave huse i disen ved horisonten og deres vinduer
+      if(q0.y>yH-6.*s && q0.x>VW*.398 && q0.x<VW*.472){
+        float cw=3.2*s, id=floor(q0.x/cw), fx=fract(q0.x/cw);
+        float hh=(1.+2.2*h12(vec2(id,4.)))*s*step(.18,h12(vec2(id,9.)));
+        float roof=hh+(.5-abs(fx-.5))*1.6*s*step(.5,h12(vec2(id,2.)));
+        float edgeV=smoothstep(VW*.398,VW*.41,q0.x)*(1.-smoothstep(VW*.46,VW*.472,q0.x));
+        if(yH-q0.y<roof && fx>.08 && fx<.92) col=mix(col, col*.42+vec3(.05,.025,.06), .8*edgeV);
+      }
+      for(int i=0;i<16;i++){
+        if(i>=uNL) break;
+        if(uLc[i].w<.5) continue;
+        vec2 dd=(q0-uLp[i].xy)/s;
+        col+=uLc[i].rgb*exp(-dot(dd,dd)/.18)*uLp[i].w*2.2;
+      }
     } else {
       // havoverfladen
       float z=clamp((q0.y-yH)/(yM-yH),.002,1.15);
@@ -2047,6 +2065,12 @@ void main(){
       float lamp=smoothstep(.78,.97,max(Lu.r,max(Lu.g,Lu.b)))*smoothstep(.25,.5,Lu.r-Lu.b+.3*(Lu.g-.5));
       Lc+=L.rgb*lamp*1.6;
       col=col*(1.-L.a)+mix(Lc, hzc*L.a, hz*hz*.22)+add*L.a;
+      // drivende tåge i lave bånd
+      float b1=exp(-pow((q2.y-(yS-.045*H))/(.035*H),2.)), b2=exp(-pow((q2.y-(yS-.12*H))/(.03*H),2.))*.6;
+      float mn=vn(vec2(q2.x/(s*130.)+uT*.012, q2.y/(s*26.)))*.6+vn(vec2(q2.x/(s*48.)-uT*.021, q2.y/(s*12.)+3.))*.4;
+      float mist=smoothstep(.42,.86,mn)*(b1+b2)*uMist;
+      vec3 mc=hzc*.85+vec3(.03,.025,.05);
+      col=mix(col, mc, clamp(mist*L.a*.42,0.,.6));
     }
     // menisk-film lige over vandlinjen
     float dm=wy-sp.y;
@@ -2256,7 +2280,10 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     if (G.lamps) for (const [x, y] of G.lamps) a.push([x, y, yS, 1, 1, .97, .86, 0]);
     if (G.jettyLamp) a.push([G.jettyLamp[0], G.jettyLamp[1], yS, .85, 1, .78, .45, 0]);
     if (G.boat) a.push([G.boat.x + 6 * G.boat.u, G.boat.y - 6 * G.boat.u, G.boat.y, .9, 1, .72, .38, 0]);
-    if (G.village) for (const v of G.village) a.push(v);
+    if (G.village) for (const [x, y, k] of G.village) {
+      const on = hash(k, Math.floor(lastT / 9 + hash(k, 5) * 9)) > .25 ? 1 : 0;
+      if (on) a.push([x, y, yH + .6 * s, .55 + .3 * hash(k, 2), 1, .78 + .1 * hash(k, 3), .45, 1]);
+    }
     const n = Math.min(16, a.length);
     for (let i = 0; i < n; i++) { const v = a[i]; LP.set([v[0], v[1], v[2], v[3]], i * 4); LC.set([v[4], v[5], v[6], v[7]], i * 4); }
     return n;
@@ -2273,6 +2300,7 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     gl.useProgram(progMain);
     gl.uniform1i(U(progMain, 'uUW'), 5); gl.uniform1i(U(progMain, 'uEM'), 6);
     gl.uniform1i(U(progMain, 'uNL'), lightList()); gl.uniform4fv(U(progMain, 'uLp[0]'), LP); gl.uniform4fv(U(progMain, 'uLc[0]'), LC);
+    gl.uniform1f(U(progMain, 'uMist'), 1);
     gl.uniform3f(U(progMain, 'uBoat'), G.boat ? G.boat.x : 0, G.boat ? G.boat.y : 0, G.boat ? 1 : 0);
     gl.uniform1f(U(progMain, 'uUWY'), UWY); gl.uniform1f(U(progMain, 'uUWH'), uwCv.height / uwK);
     setGeo(progMain); gl.uniform1f(U(progMain, 'uT'), t);
@@ -2438,6 +2466,20 @@ void main(){ vec2 uv=gl_FragCoord.xy*uPx;
     c.restore();
   }
 
+  function lanterns(c, r) {
+    // Lanterner langs stien: små pæle med varmt lys, som gløder (HDR) og lyser jorden op
+    const len = r.L[r.L.length - 1];
+    G.lanterns = [];
+    for (let d = 40 * s; d < len - 20 * s; d += 46 * s) {
+      const [x, y] = atLen(r.p, r.L, d); if (y > yS - 3 * s) continue;
+      const side = (G.lanterns.length % 2 ? 1 : -1) * 4 * s, lx = x + side, ly = y + 1.5 * s;
+      c.save(); c.globalCompositeOperation = 'screen'; glow(c, lx, ly - 6 * s, 16 * s, '255,170,90', .35); c.restore();
+      c.fillStyle = '#140a18'; c.fillRect(lx - .45 * s, ly - 7 * s, .9 * s, 7 * s);
+      c.fillRect(lx - 1.4 * s, ly - 9.2 * s, 2.8 * s, .6 * s);
+      c.fillStyle = '#ffd890'; c.fillRect(lx - .9 * s, ly - 8.6 * s, 1.8 * s, 1.8 * s);
+      G.lanterns.push([lx, ly - 7.7 * s]);
+    }
+  }
   function footpath(c, pts, w) {
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = 'rgba(120,80,95,.45)'; c.lineWidth = w;
