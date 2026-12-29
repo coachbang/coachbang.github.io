@@ -1683,7 +1683,7 @@
     // Badmintonspiller: lav, bred stilling; slaget starter med ketsjeren bag hovedet og slutter foran kroppen
     const u = s * .98, e = swing < .16 ? swing / .16 : 1;
     const wind = swing < .16 ? Math.sin(e * Math.PI) : 0;
-    const a1 = lerp(-2.9, -.9, smooth(e)) - wind * .3, a2 = lerp(-1.3, -.2, smooth(e));
+    const a1 = lerp(-2.7, -5.45, smooth(e)) + wind * .3, a2 = lerp(-1.3, -.2, smooth(e)); // bag hovedet → over toppen → frem mod nettet
     const shuffle = Math.sin(t * 5) * .15;
     ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     const low = o.low ? 1 : 0;
