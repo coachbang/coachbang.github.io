@@ -44,7 +44,7 @@
   <h2>Kort fortalt</h2>
   <ul>
     <li>Appene har <strong>ingen reklamer, ingen sporing, ingen analyseværktøjer og ingen konto</strong>.</li>
-    <li>Dine data gemmes <strong>på din egen enhed</strong>. Jeg kan ikke se dem, og jeg har ingen server, der modtager dem.</li>
+    <li>Dine data gemmes <strong>på din egen enhed</strong>. Jeg kan ikke se dem, og jeg har ingen server, der modtager dem. Den eneste undtagelse er trænernes navne i NIF Badminton (se nedenfor).</li>
     <li>Nogle apps henter oplysninger fra offentlige tjenester eller fra Apple. Hvad der sendes, står under hver app herunder.</li>
     <li>Sletter du appen, sletter du dens data. Sikkerhedskopier, du selv har gemt, ligger der, hvor du gemte dem.</li>
   </ul>
@@ -84,10 +84,11 @@
 
   <div class="kort">
     <h3><span>🏸</span>NIF Badminton (træningsapp)</h3>
-    <span class="kort-tag lokal">gemmes lokalt</span><span class="kort-tag sky">valgfri iCloud</span><span class="kort-tag ud">valgfri AI</span>
+    <span class="kort-tag lokal">gemmes lokalt</span><span class="kort-tag sky">valgfri iCloud</span><span class="kort-tag sky">trænernavn i iCloud</span><span class="kort-tag ud">valgfri AI</span>
     <ul>
       <li>Træneren registrerer <strong>spillere</strong> (navn, fødselsår, niveau), fremmøde, hold og resultater. Det gemmes på trænerens iPhone og Apple Watch.</li>
       <li>Hvis deling mellem trænere slås til, gemmes data i <strong>Apples iCloud</strong> (CloudKit), så de trænere, der er inviteret, kan se dem. Jeg har ikke adgang til dem.</li>
+      <li>For at administratoren kan slå funktioner til og fra på trænernes telefoner, gemmer appen trænerens <strong>navn</strong>, et tilfældigt ID, appens version og hvornår appen sidst blev åbnet i appens <strong>offentlige iCloud-database</strong> (CloudKit). Det sker, når appen åbnes med internet og iCloud. Jeg kan se oplysningerne, og andre med appen kan i princippet læse dem. Spillere, træninger og noter kommer aldrig derind. Skriv til mig, hvis dit navn skal slettes.</li>
       <li><strong>Apple Music</strong> bruges med tilladelse til musik under træningen.</li>
       <li><strong>AI-planlægning</strong> er slået fra, til en administrator slår den til med sin egen nøgle til Google Gemini. Så sendes målgruppen, øvelser fra kartoteket, tidligere programmer og <em>antal</em> spillere pr. niveau til Google. <strong>Navne, noter og evalueringer sendes aldrig.</strong> I Googles gratis udgave må Google bruge indholdet til at forbedre sine tjenester.</li>
       <li>Klubben og trænerne er ansvarlige for, at der er samtykke til at registrere spillere, også børn. Ønsker en spiller eller forælder data rettet eller slettet, så kontakt træneren. Træneren kan slette spilleren i appen.</li>
@@ -99,7 +100,7 @@
   <p>Appene indsamler ikke data om børn til mig. I NIF Badminton registrerer træneren spillere, som kan være børn. Data bliver på trænerens enheder (og i iCloud, hvis deling er slået til), som beskrevet ovenfor.</p>
 
   <h2>Dine rettigheder</h2>
-  <p>Efter databeskyttelsesreglerne (GDPR) har du ret til indsigt, rettelse og sletning. Jeg opbevarer ingen data om dig, så det klares i appen eller ved at slette den. Har du spørgsmål eller klager, så skriv til mig. Du kan også klage til <a href="https://www.datatilsynet.dk">Datatilsynet</a>.</p>
+  <p>Efter databeskyttelsesreglerne (GDPR) har du ret til indsigt, rettelse og sletning. Jeg opbevarer ingen data om dig, bortset fra trænernes navne i NIF Badminton (se ovenfor), som jeg sletter, hvis du beder om det. Resten klares i appen eller ved at slette den. Har du spørgsmål eller klager, så skriv til mig. Du kan også klage til <a href="https://www.datatilsynet.dk">Datatilsynet</a>.</p>
 
   <h2>Ændringer</h2>
   <p>Hvis en app begynder at bruge data på en ny måde, bliver siden opdateret, og datoen øverst ændres.</p>
@@ -107,7 +108,7 @@
   <hr>
   <h2 lang="en">Summary in English</h2>
   <div lang="en" class="lille">
-    <p>Apps by Coach Bang (Lasse Bang, Denmark) contain no ads, tracking, analytics or accounts, and all data is stored on your device. MusikSpillet sends song titles and artist names (never anything about you) to Apple, Deezer, MusicBrainz and Wikidata to look up release years. Kurs uses location and HealthKit on the watch only and saves workouts to Apple Health with your permission. NIF Badminton stores player data entered by the coach on the coach's own devices, optionally shared with invited coaches via iCloud. Its optional AI planning sends anonymous training information (never names, notes or evaluations) to Google Gemini using the club's own API key. Ekspeditionen never uses the internet. Contact: <a href="mailto:lasse@coachbang.dk">lasse@coachbang.dk</a>.</p>
+    <p>Apps by Coach Bang (Lasse Bang, Denmark) contain no ads, tracking, analytics or accounts, and your data is stored on your device. MusikSpillet sends song titles and artist names (never anything about you) to Apple, Deezer, MusicBrainz and Wikidata to look up release years. Kurs uses location and HealthKit on the watch only and saves workouts to Apple Health with your permission. NIF Badminton stores player data entered by the coach on the coach's own devices, optionally shared with invited coaches via iCloud. So the administrator can turn features on and off on the coaches' phones, it stores each coach's name, a random ID, the app version and when the app was last opened in the app's public iCloud database; player data never goes there. Its optional AI planning sends anonymous training information (never names, notes or evaluations) to Google Gemini using the club's own API key. Ekspeditionen never uses the internet. Contact: <a href="mailto:lasse@coachbang.dk">lasse@coachbang.dk</a>.</p>
   </div>
 </main>
 </body>
